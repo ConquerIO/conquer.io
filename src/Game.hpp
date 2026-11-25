@@ -77,6 +77,7 @@ public:
     }
 
     void tryBotAlliance(Bot* bot);
+    bool entityTouchesWater(const Entity* entity) const;
 
 private:
     void createEntities(string playerName, Color playerColor);
@@ -96,7 +97,6 @@ private:
     void updateTroopGrowth(Entity* owner);
     void tryBotDonation(Bot* bot);
     Entity* findCoordinatedTarget(Entity* owner) const;
-
 
     void placePlayerAndStart();
     void placeBots();

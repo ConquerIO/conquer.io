@@ -851,6 +851,33 @@ void Game::tryBotDonation(Bot* bot)
     receiver->setTroops(receiver->getTroops() + amount);
 }
 
+bool Game::entityTouchesWater(const Entity* entity) const {
+    if (entity == nullptr) return false;
+
+    const int cols = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (int y = 0; y < rows; ++y)
+    {
+        for (int x = 0; x < cols; ++x)
+        {
+            const TerritoryCell& cell = map.getCell(x, y);
+            if (cell.owner != entity) continue;
+
+            for (int i = 0; i < 4; ++i)
+            {
+                const int nx = x + NEIGHBOR_X[i];
+                const int ny = y + NEIGHBOR_Y[i];
+
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+
+                if (map.getCell(nx, ny).isWater) return true;
+            }
+        }
+    }
+
+    return false;
+}
 
 #ifdef CONQUER_VERIFY_COUNTS
 // Solo para pruebas: compara los contadores incrementales con un escaneo completo.
@@ -870,4 +897,5 @@ void Game::verifyCellCounts() const {
         Logger::info(("VERIFY: comprobaciones=" + std::to_string(checks) + " errores=" + std::to_string(errors)).c_str());
     }
 }
+
 #endif

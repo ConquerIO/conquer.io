@@ -56,6 +56,7 @@ class MainGameState : public GameState
         bool playerHasNeutralFrontier() const;
         bool playerIsAdjacentTo(Entity* enemy) const;
         void executeContextAttack();
+        void executeContextBoat();
         void executeContextDonation();
         void executeContextAlliance();
         

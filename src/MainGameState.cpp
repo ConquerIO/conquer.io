@@ -703,12 +703,15 @@ void MainGameState::handleInput()
 
         const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
         const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
-        const bool canAttackByBoat = false;
+        const bool canAttackByBoat = game.entityTouchesWater((Entity*)player) && game.entityTouchesWater(targetEntity);
 
         const ContextMenu::Action action =context_menu.handleInput(canAttack, canAttackByBoat, canDonate, canAlly);
 
         if (action == ContextMenu::Action::Attack){
             executeContextAttack();
+        }
+        else if(action == ContextMenu::Action::Boat){
+            executeContextBoat();
         }
         else if(action==ContextMenu::Action::Donate){
             executeContextDonation();
@@ -1141,6 +1144,10 @@ void MainGameState::renderAllianceToast()
     DrawText(alliance_toast.c_str(),static_cast<int>(rect.x + (rect.width - textWidth) / 2.0f),static_cast<int>(rect.y + (rect.height - fontSize) / 2.0f),fontSize,Fade(RAYWHITE, alpha));
 }
 
+void MainGameState::executeContextBoat(){
+    
+}
+
 void MainGameState::executeContextAttack()
 {
     const int index = context_menu.getCellIndex();
@@ -1438,7 +1445,7 @@ void MainGameState::render()
             const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
             const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
             const int attackTroops = static_cast<int>(static_cast<float>(player->getTroops()) * attack_percent / 100.0f);
-            const bool canAttackByBoat = false;
+            const bool canAttackByBoat = game.entityTouchesWater((Entity*)player) && game.entityTouchesWater(targetEntity);
             context_menu.render(title.c_str(),attack_percent,attackTroops,canAttack,canAttackByBoat,canDonate ? static_cast<int>(donation) : 0,canAlly, allyLabel.c_str());
         }
     }
