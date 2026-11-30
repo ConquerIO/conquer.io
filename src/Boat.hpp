@@ -13,11 +13,12 @@ public:
     const Vector2 getTarget() const { return target; }
     unsigned long getTroops() const { return troops; }
     void setTroops(unsigned long);
+    void decayTroops();
 
     void update(float deltaTime);
     bool hasArrived() const { return nextWaypoint >= waypoints.size(); }
 
-    static constexpr float SPEED = 4.0f; // celdas por segundo
+    static constexpr float SPEED = 4.0f;
 
 private:
     const Entity* owner;

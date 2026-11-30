@@ -196,6 +196,7 @@ void Game::update(float deltaTime)
         tick_timer-=TICK_INTERVAL;
 
         for(auto entity: entities) updateTroopGrowth(entity);
+        decayBoatTroops();
     }
 
     if (!player->getTarget().isNone())
@@ -914,7 +915,9 @@ bool Game::canTravelByWater(const Entity* from, const Entity* to) {
     return boatRoute(from, to).exists;
 }
 
-bool Game::spawnBoat(const Entity* owner, const Entity* destination) {
+bool Game::spawnBoat(const Entity* owner, const Entity* destination, unsigned long troops) {
+    if (troops < 1) return false;
+
     const WaterPathfinder::Route route = boatRoute(owner, destination);
     if (!route.exists || route.path.size() < 2) return false;
 
@@ -928,8 +931,19 @@ bool Game::spawnBoat(const Entity* owner, const Entity* destination) {
         });
     }
 
-    boats.push_back(std::make_unique<Boat>(owner, std::move(path)));
+    boats.push_back(std::make_unique<Boat>(owner, std::move(path), troops));
     return true;
+}
+
+void Game::decayBoatTroops() {
+    for (auto it = boats.begin(); it != boats.end(); ) {
+        (*it)->decayTroops();
+        if ((*it)->getTroops() < 1) {
+            it = boats.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void Game::updateBoats(float deltaTime) {

@@ -90,7 +90,7 @@ public:
                                       WaterPathfinder::Cell to,
                                       WaterPathfinder::Cell boat);
 
-    bool spawnBoat(const Entity* owner, const Entity* destination);
+    bool spawnBoat(const Entity* owner, const Entity* destination, unsigned long troops);
     const std::vector<std::unique_ptr<Boat>>& getBoats() const { return boats; }
 
 private:
@@ -111,6 +111,7 @@ private:
     float calculateTroopLimit(float pixels) const;
     void updateTroopGrowth(Entity* owner);
     void updateBoats(float deltaTime);
+    void decayBoatTroops();
     void tryBotDonation(Bot* bot);
     Entity* findCoordinatedTarget(Entity* owner) const;
 

@@ -18,6 +18,11 @@ void Boat::setTroops(unsigned long troops) {
     this->troops = troops;
 }
 
+void Boat::decayTroops() {
+    troops = static_cast<unsigned long>(
+        (static_cast<unsigned long long>(troops) * 99ULL) / 100ULL);
+}
+
 void Boat::update(float deltaTime) {
     if (hasArrived() || deltaTime <= 0.0f) return;
 
