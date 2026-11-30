@@ -35,6 +35,42 @@ Color cellColor(const TerritoryCell& cell)
     return Color{55, 63, 73, 255};
 }
 
+void drawBoat(const Boat& boat)
+{
+    const Color tint = boat.getOwner() != nullptr ? boat.getOwner()->getColor() : WHITE;
+    const Vector2 position = boat.getPosition();
+    constexpr float size = 1.4f;
+
+    Texture2D* texture = ResourceManager::getTexture(UiSprites::Ship);
+    if (texture != nullptr && texture->id != 0) {
+        DrawTexturePro(
+            *texture,
+            Rectangle{0.0f, 0.0f,
+                      static_cast<float>(texture->width),
+                      static_cast<float>(texture->height)},
+            Rectangle{position.x - size * 0.5f, position.y - size * 0.5f, size, size},
+            Vector2{0.0f, 0.0f},
+            0.0f,
+            tint);
+    }
+
+}
+
+void drawBoatTroops(const Boat& boat, const Camera2D& camera)
+{
+    constexpr float boatWorldSize = 1.4f;
+    const float boatScreenSize = boatWorldSize * camera.zoom;
+    const int fontSize = std::max(1, static_cast<int>(std::lround(boatScreenSize)));
+
+    const Vector2 screenPos = GetWorldToScreen2D(boat.getPosition(), camera);
+    const int textX = static_cast<int>(screenPos.x + boatScreenSize * 0.5f);
+    const int textY = static_cast<int>(screenPos.y - boatScreenSize * 0.5f);
+
+    const char* label = TextFormat("%lu", boat.getTroops());
+    DrawText(label, textX + 1, textY + 1, fontSize, Fade(BLACK, 0.8f));
+    DrawText(label, textX, textY, fontSize, RAYWHITE);
+}
+
 //esto lo que hace es ver el color de fondo de cada jugador y dependiendo el contraste que genere pone el nombre en blanco o negro
 Color readableTextColor(Color background){
     const int luminance =(299 * static_cast<int>(background.r)+ 587 * static_cast<int>(background.g) + 114 * static_cast<int>(background.b)) / 1000;
@@ -703,11 +739,15 @@ void MainGameState::handleInput()
 
         const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
         const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
+        const bool canAttackByBoat = context_boat_available;
 
-        const ContextMenu::Action action =context_menu.handleInput(canAttack, canDonate, canAlly);
+        const ContextMenu::Action action =context_menu.handleInput(canAttack, canAttackByBoat, canDonate, canAlly);
 
         if (action == ContextMenu::Action::Attack){
             executeContextAttack();
+        }
+        else if(action == ContextMenu::Action::Boat){
+            executeContextBoat();
         }
         else if(action==ContextMenu::Action::Donate){
             executeContextDonation();
@@ -752,6 +792,7 @@ void MainGameState::handleInput()
         }
 
         const int index =column + row * static_cast<int>(game.getMap().getWidth());
+        context_boat_available = game.canTravelByWater(game.getPlayer(), cell.owner);
         context_menu.open(index, GetMousePosition(),GetScreenWidth(), GetScreenHeight());
         AudioManager::play(Sfx::ContextMenu);
         
@@ -1140,6 +1181,40 @@ void MainGameState::renderAllianceToast()
     DrawText(alliance_toast.c_str(),static_cast<int>(rect.x + (rect.width - textWidth) / 2.0f),static_cast<int>(rect.y + (rect.height - fontSize) / 2.0f),fontSize,Fade(RAYWHITE, alpha));
 }
 
+void MainGameState::executeContextBoat(){
+    const int index = context_menu.getCellIndex();
+    if (index < 0) {
+        context_menu.close();
+        return;
+    }
+
+    const int width = static_cast<int>(game.getMap().getWidth());
+    const int column = index % width;
+    const int row = index / width;
+
+    if (column < 0 || row < 0
+        || column >= width
+        || row >= static_cast<int>(game.getMap().getHeight())) {
+        context_menu.close();
+        return;
+    }
+
+    const TerritoryCell& cell = game.getMap().getCell(column, row);
+    Player* player = game.getPlayer();
+    const unsigned long boatTroops = static_cast<unsigned long>(
+        static_cast<float>(player->getTroops())
+        * static_cast<float>(attack_percent) / 100.0f);
+
+    if (game.spawnBoat(player, cell.owner, boatTroops)) {
+        AudioManager::play(Sfx::ContextMenu);
+        // Se mantiene el menú abierto para poder lanzar varios barcos
+        // (incluso contra el mismo enemigo) sin tener que volver a abrirlo.
+        return;
+    }
+
+    context_menu.close();
+}
+
 void MainGameState::executeContextAttack()
 {
     const int index = context_menu.getCellIndex();
@@ -1312,8 +1387,8 @@ void MainGameState::render()
             BeginMode2D(map_camera);
             for (int dy = -1; dy <= 1; ++dy) {
                 for (int dx = -1; dx <= 1; ++dx) {
-                    int px = cx + dx;
-                    int py = cy + dy;
+                    unsigned long px = cx + dx;
+                    unsigned long py = cy + dy;
                     if (px >= 0 && px < map.getWidth() && py >= 0 && py < map.getHeight()) {
                         const TerritoryCell& cell = map.getCell(px, py);
 
@@ -1437,7 +1512,8 @@ void MainGameState::render()
             const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
             const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
             const int attackTroops = static_cast<int>(static_cast<float>(player->getTroops()) * attack_percent / 100.0f);
-            context_menu.render(title.c_str(),attack_percent,attackTroops,canAttack,canDonate ? static_cast<int>(donation) : 0,canAlly, allyLabel.c_str());
+            const bool canAttackByBoat = context_boat_available;
+            context_menu.render(title.c_str(),attack_percent,attackTroops,canAttack,canAttackByBoat,canDonate ? static_cast<int>(donation) : 0,canAlly, allyLabel.c_str());
         }
     }
 
@@ -1476,7 +1552,6 @@ void MainGameState::render()
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2,
                  screenHeight / 2 - 60, 54, GOLD);
-        const char* restart = "Pulsa cualquier tecla para salir";
     }
 
     //se dibuja la interfaz de debug
@@ -1573,7 +1648,17 @@ void MainGameState::renderMap()
             DrawRectangle(cell.first, cell.second, 1, 1, border);
         }
     }
+
+    for (const auto& boat : game.getBoats()) {
+        drawBoat(*boat);
+    }
     EndMode2D();
+
+    // El texto se dibuja en espacio de pantalla para que su tamaño coincida
+    // con el del sprite después del zoom de la cámara.
+    for (const auto& boat : game.getBoats()) {
+        drawBoatTroops(*boat, map_camera);
+    }
 }
 
 Rectangle MainGameState::getMapBounds() const
