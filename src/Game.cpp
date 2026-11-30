@@ -179,6 +179,7 @@ void Game::update(float deltaTime)
     }
 
     updateBoats(deltaTime);
+    updateNavalAssaults(deltaTime);
 
     if (winner == nullptr) {
         for (Entity* entity : entities) {
@@ -699,6 +700,7 @@ void Game::reset()
     alliance_events.clear();
     changed_cells.clear();
     boats.clear();
+    naval_assaults.clear();
     ++map_generation;
     ++map_version;
     if (config.map_type == MapType::MAP_FILE && !config.map_filename.empty()) {
@@ -915,11 +917,27 @@ bool Game::canTravelByWater(const Entity* from, const Entity* to) {
     return boatRoute(from, to).exists;
 }
 
-bool Game::spawnBoat(const Entity* owner, const Entity* destination, unsigned long troops) {
-    if (troops < 1) return false;
+bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
+    if (owner == nullptr || destination == nullptr || troops < 1) return false;
 
     const WaterPathfinder::Route route = boatRoute(owner, destination);
-    if (!route.exists || route.path.size() < 2) return false;
+    if (!route.exists || route.path.empty()) return false;
+
+    // Las tropas se reservan definitivamente: el barco es su propio combustible
+    // y, a diferencia de un ataque terrestre, no se devuelve al territorio.
+    const std::size_t available = owner->getTroops();
+    if (available < static_cast<std::size_t>(troops)) {
+        troops = static_cast<unsigned long>(available);
+    }
+    if (troops < 1) return false;
+    owner->setTroops(available - static_cast<std::size_t>(troops));
+
+    // Igual que un ataque terrestre, lanzar un barco rompe la alianza.
+    if (alliances.areAllied(owner, destination))
+    {
+        pushAllianceEvent(AllianceEvent::Type::Broken, destination);
+        alliances.breakAlliance(owner, destination);
+    }
 
     // El barco navega por los centros de las celdas del camino.
     std::vector<Vector2> path;
@@ -931,7 +949,8 @@ bool Game::spawnBoat(const Entity* owner, const Entity* destination, unsigned lo
         });
     }
 
-    boats.push_back(std::make_unique<Boat>(owner, std::move(path), troops));
+    boats.push_back(std::make_unique<Boat>(
+        owner, std::move(path), destination, troops));
     return true;
 }
 
@@ -960,10 +979,191 @@ void Game::updateBoats(float deltaTime) {
 
         (*it)->update(deltaTime);
         if ((*it)->hasArrived()) {
+            // El barco se consume, pero sus tropas siguen como asalto naval.
+            startNavalAssault(**it);
             it = boats.erase(it);
         } else {
             ++it;
         }
+    }
+}
+
+// El asalto naval nace en la celda de agua de llegada. Solo se siembran como
+// candidatas las celdas conquerables vecinas de ese punto, nunca la frontera
+// terrestre del dueño.
+void Game::startNavalAssault(const Boat& boat)
+{
+    Entity* owner = boat.getOwner();
+    Entity* destination = boat.getDestination();
+    if (owner == nullptr || destination == nullptr) return;
+
+    const Target target = Target::enemy(destination);
+
+    const int landingX = static_cast<int>(std::floor(boat.getTarget().x));
+    const int landingY = static_cast<int>(std::floor(boat.getTarget().y));
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+    if (landingX < 0 || landingY < 0
+        || landingX >= columns || landingY >= rows) return;
+
+    NavalAssault assault;
+    assault.owner = owner;
+    assault.target = target;
+    assault.fuel = static_cast<std::size_t>(boat.getTroops());
+    assault.resistance = std::max<std::size_t>(1, computeAttackResistance(target));
+
+    using Cell = std::pair<int, int>;
+    for (int i = 0; i < 4; ++i)
+    {
+        const int nx = landingX + NEIGHBOR_X[i];
+        const int ny = landingY + NEIGHBOR_Y[i];
+        if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+
+        const Cell candidate{nx, ny};
+        if (!isConquerable(map.getCell(nx, ny), target)) continue;
+        if (std::find(assault.frontier.begin(), assault.frontier.end(), candidate)
+            == assault.frontier.end())
+        {
+            assault.frontier.push_back(candidate);
+        }
+    }
+
+    if (assault.frontier.empty()) return;
+
+    naval_assaults.push_back(std::move(assault));
+}
+
+bool Game::expandNavalAssault(NavalAssault& assault)
+{
+    if (assault.owner == nullptr) return false;
+    if (assault.fuel < assault.resistance) return false;
+
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+    const std::size_t resistance = std::max<std::size_t>(1, assault.resistance);
+
+    using Cell = std::pair<int, int>;
+    std::vector<Cell> captured;
+    std::vector<Entity*> previousOwners;
+    std::size_t spent = 0;
+
+    for (const Cell& cell : assault.frontier)
+    {
+        if (spent + resistance > assault.fuel) break;
+
+        const int x = cell.first;
+        const int y = cell.second;
+        if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
+
+        TerritoryCell& territory = map.getCell(x, y);
+        if (!isConquerable(territory, assault.target)) continue;
+
+        Entity* previous = territory.owner;
+        previousOwners.push_back(previous);
+        if (previous != nullptr) previous->removeCell();
+        territory.owner = assault.owner;
+        assault.owner->addCell();
+        changed_cells.push_back(static_cast<std::size_t>(y) * columns + x);
+        captured.push_back(cell);
+        spent += resistance;
+    }
+
+    if (captured.empty()) return false;
+
+    assault.fuel -= spent;
+
+    // La frontera local se reconstruye solo desde las celdas tomadas por el
+    // barco. Las celdas ya conquistadas dejan de ser candidatas.
+    std::vector<Cell> nextFrontier;
+    nextFrontier.reserve(captured.size() * 4);
+    for (const Cell& cell : captured)
+    {
+        const int x = cell.first;
+        const int y = cell.second;
+        for (int i = 0; i < 4; ++i)
+        {
+            const int nx = x + NEIGHBOR_X[i];
+            const int ny = y + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+
+            const Cell candidate{nx, ny};
+            if (!isConquerable(map.getCell(nx, ny), assault.target)) continue;
+            if (std::find(nextFrontier.begin(), nextFrontier.end(), candidate)
+                == nextFrontier.end())
+            {
+                nextFrontier.push_back(candidate);
+            }
+        }
+    }
+    assault.frontier.swap(nextFrontier);
+
+    // La frontera global del dueño solo recibe celdas nuevas; las entradas
+    // terrestres anteriores no se tocan.
+    std::vector<Cell>& ownerFrontier = assault.owner->getFrontier();
+    for (const Cell& cell : captured)
+    {
+        if (!isFrontierCell(cell.first, cell.second, assault.owner)) continue;
+        if (std::find(ownerFrontier.begin(), ownerFrontier.end(), cell)
+            == ownerFrontier.end())
+        {
+            ownerFrontier.push_back(cell);
+        }
+    }
+
+    for (std::size_t i = 0; i < captured.size(); ++i)
+    {
+        Entity* victim = previousOwners[i];
+        if (victim == nullptr || victim == assault.owner) continue;
+        addExposedFrontier(victim, captured[i].first, captured[i].second);
+    }
+
+    ++map_version;
+    return true;
+}
+
+void Game::updateNavalAssaults(float deltaTime)
+{
+    if (naval_assaults.empty()) return;
+
+    for (auto it = naval_assaults.begin(); it != naval_assaults.end(); )
+    {
+        NavalAssault& assault = *it;
+        Entity* targetEntity = assault.target.getEntity();
+
+        const bool ownerAlive = std::any_of(
+            entities.begin(), entities.end(),
+            [&assault](Entity* entity) { return entity == assault.owner; });
+        const bool targetAlive = targetEntity != nullptr && std::any_of(
+            entities.begin(), entities.end(),
+            [targetEntity](Entity* entity) { return entity == targetEntity; });
+
+        if (!ownerAlive || !targetAlive
+            || assault.frontier.empty()
+            || assault.fuel < assault.resistance)
+        {
+            it = naval_assaults.erase(it);
+            continue;
+        }
+
+        assault.timer += deltaTime;
+        bool finished = false;
+        while (assault.timer >= ATTACK_INTERVAL)
+        {
+            assault.timer -= ATTACK_INTERVAL;
+            if (!expandNavalAssault(assault))
+            {
+                finished = true;
+                break;
+            }
+            if (assault.frontier.empty() || assault.fuel < assault.resistance)
+            {
+                finished = true;
+                break;
+            }
+        }
+
+        if (finished) it = naval_assaults.erase(it);
+        else ++it;
     }
 }
 

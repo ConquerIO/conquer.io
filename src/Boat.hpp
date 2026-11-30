@@ -6,9 +6,11 @@
 
 class Boat {
 public:
-    Boat(const Entity* owner, std::vector<Vector2> path, unsigned long troops = 0);
+    Boat(Entity* owner, std::vector<Vector2> path, Entity* destination,
+         unsigned long troops = 0);
 
-    const Entity* getOwner() const { return owner; }
+    Entity* getOwner() const { return owner; }
+    Entity* getDestination() const { return destination; }
     Vector2 getPosition() const { return position; }
     const Vector2 getTarget() const { return target; }
     unsigned long getTroops() const { return troops; }
@@ -19,9 +21,9 @@ public:
     bool hasArrived() const { return nextWaypoint >= waypoints.size(); }
 
     static constexpr float SPEED = 4.0f;
-
 private:
-    const Entity* owner;
+    Entity* owner;
+    Entity* destination;
     Vector2 position;
     Vector2 target;
     unsigned long troops;

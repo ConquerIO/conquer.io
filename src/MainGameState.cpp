@@ -1200,7 +1200,7 @@ void MainGameState::executeContextBoat(){
     }
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
-    const Player* player = game.getPlayer();
+    Player* player = game.getPlayer();
     const unsigned long boatTroops = static_cast<unsigned long>(
         static_cast<float>(player->getTroops())
         * static_cast<float>(attack_percent) / 100.0f);
