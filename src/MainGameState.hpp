@@ -83,4 +83,5 @@ class MainGameState : public GameState
         void renderAllianceToast();
 
         ContextMenu context_menu;
+        bool context_boat_available = false;
 };

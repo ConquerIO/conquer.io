@@ -63,7 +63,8 @@ Game::Game(std::string playerName, Color playerColor, const GameConfig &config):
       winner(nullptr),
       map(config.map_type == MapType::MAP_FILE && !config.map_filename.empty()
           ? Map::fromImage(config.map_filename.c_str())
-          : Map::generateMap(500, 500))
+          : Map::generateMap(500, 500)),
+      water_pathfinder(map)
 {
     tuning = tuningFor(config.difficulty);
     Logger::info("Creando entidades...");
@@ -700,7 +701,9 @@ void Game::reset()
     } else {
         this->map = Map::generateMap(500, 500);
     }
-    
+
+    water_pathfinder.invalidate();
+
     resetEntities(getPlayer()->getName(), getPlayer()->getColor());
     alliances.reset(entities.size());
 
@@ -851,7 +854,7 @@ void Game::tryBotDonation(Bot* bot)
     receiver->setTroops(receiver->getTroops() + amount);
 }
 
-bool Game::entityTouchesWater(const Entity* entity) const {
+bool Game::entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const {
     if (entity == nullptr) return false;
 
     const int cols = static_cast<int>(map.getWidth());
@@ -871,12 +874,40 @@ bool Game::entityTouchesWater(const Entity* entity) const {
 
                 if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
 
-                if (map.getCell(nx, ny).isWater) return true;
+                if (map.getCell(nx, ny).isWater) {
+                    out = {nx, ny};
+                    return true;
+                }
             }
         }
     }
 
     return false;
+}
+
+bool Game::entityTouchesWater(const Entity* entity) const {
+    WaterPathfinder::Cell ignored{-1, -1};
+    return entityWaterNeighbor(entity, ignored);
+}
+
+WaterPathfinder::Route Game::waterRoute(WaterPathfinder::Cell from,
+                                        WaterPathfinder::Cell to,
+                                        WaterPathfinder::Cell boat) {
+    return water_pathfinder.findRoute(from, to, boat);
+}
+
+WaterPathfinder::Route Game::boatRoute(const Entity* from, const Entity* to) {
+    WaterPathfinder::Cell fromCell{-1, -1};
+    WaterPathfinder::Cell toCell{-1, -1};
+
+    if (!entityWaterNeighbor(from, fromCell)) return {};
+    if (!entityWaterNeighbor(to, toCell)) return {};
+
+    return waterRoute(fromCell, toCell, fromCell);
+}
+
+bool Game::canTravelByWater(const Entity* from, const Entity* to) {
+    return boatRoute(from, to).exists;
 }
 
 #ifdef CONQUER_VERIFY_COUNTS

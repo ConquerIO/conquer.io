@@ -7,6 +7,7 @@
 #include <Target.hpp>
 #include <Map.hpp>
 #include <GameConfig.hpp>
+#include <WaterPathfinder.hpp>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -79,6 +80,14 @@ public:
     void tryBotAlliance(Bot* bot);
     bool entityTouchesWater(const Entity* entity) const;
 
+    // Camino por agua entre dos entidades. `boatRoute` coloca el barco en la
+    // primera celda de agua de la entidad de origen.
+    WaterPathfinder::Route boatRoute(const Entity* from, const Entity* to);
+    bool canTravelByWater(const Entity* from, const Entity* to);
+    WaterPathfinder::Route waterRoute(WaterPathfinder::Cell from,
+                                      WaterPathfinder::Cell to,
+                                      WaterPathfinder::Cell boat);
+
 private:
     void createEntities(string playerName, Color playerColor);
     void resetEntities(string playerName, Color playerColor);
@@ -86,6 +95,7 @@ private:
     bool expandTerritory(Entity* owner);
     std::size_t computeAttackResistance(const Target& target) const;
     bool isFrontierCell(int x, int y, Entity* owner) const;
+    bool entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const;
     void rebuildFrontier(Entity* owner);
     void addExposedFrontier(Entity* victim, int x, int y);
     Target chooseBotTarget(Entity* owner) const;
@@ -107,6 +117,7 @@ private:
     
     std::vector<Entity*> entities;
     Map map;
+    WaterPathfinder water_pathfinder;
     float game_time;
     bool game_over;
     //Este es para controlar el tema de los ticks de crecimiento
