@@ -20,6 +20,7 @@ public:
         bool hasNextStep = false;
         Cell nextStep{-1, -1};
         int distance = -1;
+        std::vector<Cell> path; // Celdas P -> Q, incluidos ambos extremos.
     };
 
     explicit WaterPathfinder(const Map& map);

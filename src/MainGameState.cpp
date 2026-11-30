@@ -35,6 +35,26 @@ Color cellColor(const TerritoryCell& cell)
     return Color{55, 63, 73, 255};
 }
 
+void drawBoat(const Boat& boat)
+{
+    Texture2D* texture = ResourceManager::getTexture(UiSprites::Ship);
+    if (texture == nullptr || texture->id == 0) return;
+
+    const Color tint = boat.getOwner() != nullptr ? boat.getOwner()->getColor() : WHITE;
+    const Vector2 position = boat.getPosition();
+    constexpr float size = 1.4f;
+
+    DrawTexturePro(
+        *texture,
+        Rectangle{0.0f, 0.0f,
+                  static_cast<float>(texture->width),
+                  static_cast<float>(texture->height)},
+        Rectangle{position.x - size * 0.5f, position.y - size * 0.5f, size, size},
+        Vector2{0.0f, 0.0f},
+        0.0f,
+        tint);
+}
+
 //esto lo que hace es ver el color de fondo de cada jugador y dependiendo el contraste que genere pone el nombre en blanco o negro
 Color readableTextColor(Color background){
     const int luminance =(299 * static_cast<int>(background.r)+ 587 * static_cast<int>(background.g) + 114 * static_cast<int>(background.b)) / 1000;
@@ -1164,15 +1184,11 @@ void MainGameState::executeContextBoat(){
     }
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
-    const WaterPathfinder::Route route = game.boatRoute(game.getPlayer(), cell.owner);
 
-    if (!route.exists || !route.hasNextStep) {
-        context_menu.close();
-        return;
+    if (game.spawnBoat(game.getPlayer(), cell.owner)) {
+        AudioManager::play(Sfx::ContextMenu);
     }
 
-    // La ruta por agua ya está calculada. Cuando Boat tenga movimiento,
-    // route.nextStep será la siguiente celda que debe alcanzar.
     context_menu.close();
 }
 
@@ -1608,6 +1624,10 @@ void MainGameState::renderMap()
             }
             DrawRectangle(cell.first, cell.second, 1, 1, border);
         }
+    }
+
+    for (const auto& boat : game.getBoats()) {
+        drawBoat(*boat);
     }
     EndMode2D();
 }

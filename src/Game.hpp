@@ -2,6 +2,7 @@
 
 #include <Bot.hpp>
 #include <Player.hpp>
+#include <Boat.hpp>
 #include <TerritoryCell.hpp>
 #include <AllianceManager.hpp>
 #include <Target.hpp>
@@ -9,6 +10,7 @@
 #include <GameConfig.hpp>
 #include <WaterPathfinder.hpp>
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -88,6 +90,9 @@ public:
                                       WaterPathfinder::Cell to,
                                       WaterPathfinder::Cell boat);
 
+    bool spawnBoat(const Entity* owner, const Entity* destination);
+    const std::vector<std::unique_ptr<Boat>>& getBoats() const { return boats; }
+
 private:
     void createEntities(string playerName, Color playerColor);
     void resetEntities(string playerName, Color playerColor);
@@ -105,6 +110,7 @@ private:
     float calculateInterest(float troops, float pixels) const;
     float calculateTroopLimit(float pixels) const;
     void updateTroopGrowth(Entity* owner);
+    void updateBoats(float deltaTime);
     void tryBotDonation(Bot* bot);
     Entity* findCoordinatedTarget(Entity* owner) const;
 
@@ -116,6 +122,7 @@ private:
     int player_spawn_preview;
     
     std::vector<Entity*> entities;
+    std::vector<std::unique_ptr<Boat>> boats;
     Map map;
     WaterPathfinder water_pathfinder;
     float game_time;

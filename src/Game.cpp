@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <iostream>
@@ -176,6 +177,8 @@ void Game::update(float deltaTime)
             ++it;
         }
     }
+
+    updateBoats(deltaTime);
 
     if (winner == nullptr) {
         for (Entity* entity : entities) {
@@ -694,6 +697,7 @@ void Game::reset()
     getPlayer()->cancelAttack();
     alliance_events.clear();
     changed_cells.clear();
+    boats.clear();
     ++map_generation;
     ++map_version;
     if (config.map_type == MapType::MAP_FILE && !config.map_filename.empty()) {
@@ -908,6 +912,45 @@ WaterPathfinder::Route Game::boatRoute(const Entity* from, const Entity* to) {
 
 bool Game::canTravelByWater(const Entity* from, const Entity* to) {
     return boatRoute(from, to).exists;
+}
+
+bool Game::spawnBoat(const Entity* owner, const Entity* destination) {
+    const WaterPathfinder::Route route = boatRoute(owner, destination);
+    if (!route.exists || route.path.size() < 2) return false;
+
+    // El barco navega por los centros de las celdas del camino.
+    std::vector<Vector2> path;
+    path.reserve(route.path.size());
+    for (const auto& cell : route.path) {
+        path.push_back(Vector2{
+            static_cast<float>(cell.first) + 0.5f,
+            static_cast<float>(cell.second) + 0.5f
+        });
+    }
+
+    boats.push_back(std::make_unique<Boat>(owner, std::move(path)));
+    return true;
+}
+
+void Game::updateBoats(float deltaTime) {
+    for (auto it = boats.begin(); it != boats.end(); ) {
+        const Entity* owner = (*it)->getOwner();
+        const bool ownerAlive = std::any_of(
+            entities.begin(), entities.end(),
+            [owner](const Entity* entity) { return entity == owner; });
+
+        if (!ownerAlive) {
+            it = boats.erase(it);
+            continue;
+        }
+
+        (*it)->update(deltaTime);
+        if ((*it)->hasArrived()) {
+            it = boats.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 #ifdef CONQUER_VERIFY_COUNTS

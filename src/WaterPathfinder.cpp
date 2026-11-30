@@ -1,4 +1,5 @@
 #include <WaterPathfinder.hpp>
+#include <algorithm>
 
 namespace
 {
@@ -94,24 +95,25 @@ WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
     route.exists = true;
     route.distance = dist[fromIndex];
 
-    if (!isWaterCell(boat)) return route;
-
     const int width = static_cast<int>(map.getWidth());
     const int toIndex = indexOf(to);
-    const int boatIndex = indexOf(boat);
 
-    for (int current = fromIndex;
-         current != -1 && dist[current] >= 0;
-         current = next[current]) {
-        if (current == boatIndex) {
-            route.boatOnRoute = true;
-            break;
-        }
-        if (current == toIndex) break;
+    route.path.reserve(static_cast<std::size_t>(route.distance) + 1);
+    for (int current = fromIndex, step = 0;
+         current != -1 && current != toIndex && step <= route.distance;
+         current = next[current], ++step) {
+        route.path.push_back({current % width, current / width});
     }
+    route.path.push_back(to);
+
+    if (!isWaterCell(boat)) return route;
+
+    const int boatIndex = indexOf(boat);
+    route.boatOnRoute =
+        std::find(route.path.begin(), route.path.end(), boat) != route.path.end();
 
     if (!route.boatOnRoute) return route;
-    if (boatIndex == toIndex) return route;
+    if (boatIndex == toIndex) return route; // El barco ya está en Q.
 
     const int nextIndex = next[boatIndex];
     if (nextIndex < 0) return route;

@@ -1,5 +1,42 @@
 #include "Boat.hpp"
+#include <cmath>
+#include <utility>
+
+Boat::Boat(const Entity* owner, std::vector<Vector2> path, unsigned long troops)
+    : owner(owner),
+      position(path.empty() ? Vector2{0.0f, 0.0f} : path.front()),
+      target(path.empty() ? Vector2{0.0f, 0.0f} : path.back()),
+      troops(troops),
+      waypoints(std::move(path))
+{
+    if (!waypoints.empty()) {
+        nextWaypoint = 1;
+    }
+}
 
 void Boat::setTroops(unsigned long troops) {
     this->troops = troops;
+}
+
+void Boat::update(float deltaTime) {
+    if (hasArrived() || deltaTime <= 0.0f) return;
+
+    float remaining = SPEED * deltaTime;
+
+    while (remaining > 0.0f && !hasArrived()) {
+        const Vector2 waypoint = waypoints[nextWaypoint];
+        const float dx = waypoint.x - position.x;
+        const float dy = waypoint.y - position.y;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+
+        if (distance <= remaining) {
+            position = waypoint;
+            remaining -= distance;
+            ++nextWaypoint;
+        } else {
+            position.x += dx / distance * remaining;
+            position.y += dy / distance * remaining;
+            remaining = 0.0f;
+        }
+    }
 }
