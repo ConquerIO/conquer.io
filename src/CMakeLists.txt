@@ -65,3 +65,19 @@ set_target_properties(conquer_core game PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON
 )
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    target_compile_definitions(conquer_core PRIVATE
+        NOGDI
+        NOUSER
+        NOSOUND
+        NODRAWTEXT
+    )
+
+    target_compile_definitions(game PRIVATE
+        NOGDI
+        NOUSER
+        NOSOUND
+        NODRAWTEXT
+    )
+endif()
