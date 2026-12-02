@@ -80,4 +80,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         NOSOUND
         NODRAWTEXT
     )
+
+    if(MSVC)
+        target_compile_options(conquer_core PRIVATE /utf-8)
+        target_compile_options(game PRIVATE /utf-8)
+    endif()
 endif()
