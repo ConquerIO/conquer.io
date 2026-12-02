@@ -32,21 +32,30 @@ target_include_directories(conquer_core PUBLIC
     "${PROJECT_SOURCE_DIR}/vendor/include"
 )
 
-target_link_directories(conquer_core PUBLIC
-    "${RAYLIB_DIR}"
-)
-
-
 target_link_libraries(conquer_core PUBLIC
     imgui
     rlImGui
-    raylib
-    GL
-    m
-    pthread
-    rt
-    X11
 )
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_directories(conquer_core PUBLIC
+        "${RAYLIB_DIR}"
+    )
+
+    target_link_libraries(conquer_core PUBLIC
+        raylib
+        GL
+        m
+        pthread
+        rt
+        X11
+    )
+
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    target_link_libraries(conquer_core PUBLIC
+        raylib
+    )
+endif()
 
 
 add_executable(game main.cpp)
