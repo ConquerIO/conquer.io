@@ -1,9 +1,5 @@
 name: CMake
 
-# Compila el proyecto con CMake en Linux y Windows (MSVC y MinGW).
-# En Windows, raylib se descarga y compila mediante FetchContent.
-# No ejecuta el juego: los runners no tienen pantalla.
-
 on:
   push:
     branches: [develop, main]
