@@ -1,0 +1,98 @@
+name: CMake
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cmake-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: CMake (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            libgl1-mesa-dev \
+            xorg-dev \
+            libasound2-dev
+
+      - name: Configurar
+        run: cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        run: cmake --build build/linux-release -j"$(nproc)"
+
+      - name: Verificar binario
+        run: test -x game
+
+  windows-msvc:
+    name: CMake (Windows MSVC)
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64
+
+      - name: Compilar
+        run: cmake --build build/win-msvc --config Release
+
+      - name: Verificar binario
+        shell: pwsh
+        run: |
+          if (-not (Test-Path game.exe)) {
+            throw "No se genero game.exe"
+          }
+
+  windows-mingw:
+    name: CMake (Windows MinGW)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar MSYS2/MinGW
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+
+      - name: Configurar
+        shell: msys2 {0}
+        run: cmake -S . -B build/win-mingw -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        shell: msys2 {0}
+        run: cmake --build build/win-mingw
+
+      - name: Verificar binario
+        shell: msys2 {0}
+        run: test -f game.exe

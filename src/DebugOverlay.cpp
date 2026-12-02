@@ -132,10 +132,16 @@ std::string architectureName()
 //para sacar la version del compilador
 std::string compilerName()
 {
+#if defined(_MSC_VER)
+    return "MSVC " + std::to_string(_MSC_FULL_VER);
+#elif defined(__VERSION__)
     std::string version = __VERSION__;
     const std::size_t space = version.find(' ');
     if (space != std::string::npos) version.resize(space);
     return version;
+#else
+    return "desconocido";
+#endif
 }
 
 //se hace el panel iniciar a mostrar
