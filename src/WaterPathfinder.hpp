@@ -26,6 +26,7 @@ public:
     explicit WaterPathfinder(const Map& map);
 
     Route findRoute(Cell from, Cell to, Cell boat);
+    Route findRouteFromAny(const std::vector<Cell>& fromCells, const std::vector<Cell>& toCells);
 
     // Llamar si el mapa se regenera (por ejemplo, en Game::reset()).
     void invalidate();
@@ -37,6 +38,7 @@ private:
     std::vector<int> next;
 
     bool buildDistanceField(Cell to);
+    bool buildDistanceFieldMulti(const std::vector<Cell>& targets);
     bool isWaterCell(Cell cell) const;
     int indexOf(Cell cell) const;
 };
