@@ -17,7 +17,20 @@ const char* const NAMES[] = {
 std::string soundsDir() {
     std::string base = GetApplicationDirectory();
     if (!base.empty() && base.back() != '/') base += '/';
-    return base + "assets/sounds/";
+
+    const std::string local = base + "assets/sounds/";
+    if (DirectoryExists(local.c_str())) {
+        return local;
+    }
+
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+    const std::string installed = "/usr/share/conquer.io/assets/sounds/";
+    if (DirectoryExists(installed.c_str())) {
+        return installed;
+    }
+#endif
+
+    return local;
 }
 
 // Lee seleccion.txt (líneas "evento=N"; '#' son comentarios).
