@@ -92,6 +92,16 @@ class MainGameState : public GameState
         void handleQuitConfirmInput();
         void renderQuitConfirm();
 
+        //pausa de la partida (tecla P)
+        bool show_pause = false;
+        Button pause_resume_button;
+        Button pause_exit_button;
+        int pause_selected = 0; // 0 = Reanudar, 1 = Salir
+        Rectangle pause_panel_rect{};
+        void updatePauseLayout();
+        void handlePauseInput();
+        void renderPause();
+
         std::string alliance_toast;
         float alliance_toast_timer = 0.0f;
         void showAllianceToast(const std::string& message);
