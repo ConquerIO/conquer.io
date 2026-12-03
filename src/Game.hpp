@@ -110,6 +110,7 @@ private:
     std::size_t computeAttackResistance(const Target& target) const;
     bool isFrontierCell(int x, int y, Entity* owner) const;
     bool entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const;
+    void collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const;
     void rebuildFrontier(Entity* owner);
     void addExposedFrontier(Entity* victim, int x, int y);
     Target chooseBotTarget(Entity* owner) const;

@@ -868,6 +868,35 @@ void Game::tryBotDonation(Bot* bot)
     receiver->setTroops(receiver->getTroops() + amount);
 }
 
+void Game::collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const
+{
+    out.clear();
+    if (entity == nullptr) return;
+
+    const int cols = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < cols; ++x) {
+            const TerritoryCell& cell = map.getCell(x, y);
+            if (cell.owner != entity) continue;
+
+            for (int i = 0; i < 4; ++i) {
+                const int nx = x + NEIGHBOR_X[i];
+                const int ny = y + NEIGHBOR_Y[i];
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+
+                if (!map.getCell(nx, ny).isWater) continue;
+
+                const WaterPathfinder::Cell candidate{nx, ny};
+                if (std::find(out.begin(), out.end(), candidate) == out.end()) {
+                    out.push_back(candidate);
+                }
+            }
+        }
+    }
+}
+
 bool Game::entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const {
     if (entity == nullptr) return false;
 
@@ -911,13 +940,13 @@ WaterPathfinder::Route Game::waterRoute(WaterPathfinder::Cell from,
 }
 
 WaterPathfinder::Route Game::boatRoute(const Entity* from, const Entity* to) {
-    WaterPathfinder::Cell fromCell{-1, -1};
-    WaterPathfinder::Cell toCell{-1, -1};
+    std::vector<WaterPathfinder::Cell> fromWater;
+    std::vector<WaterPathfinder::Cell> toWater;
 
-    if (!entityWaterNeighbor(from, fromCell)) return {};
-    if (!entityWaterNeighbor(to, toCell)) return {};
+    collectWaterNeighbors(from, fromWater);
+    collectWaterNeighbors(to, toWater);
 
-    return waterRoute(fromCell, toCell, fromCell);
+    return water_pathfinder.findRouteFromAny(fromWater, toWater);
 }
 
 bool Game::canTravelByWater(const Entity* from, const Entity* to) {
