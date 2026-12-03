@@ -1104,12 +1104,21 @@ bool Game::expandNavalAssault(NavalAssault& assault)
     }
     assault.frontier.swap(nextFrontier);
 
-    // La frontera global del dueño solo recibe celdas nuevas; las entradas
-    // terrestres anteriores no se tocan.
+    //La frontera global del dueño se depura: las celdas que han dejado
+    //de ser borde se eliminan por la llegada del barco.
     std::vector<Cell>& ownerFrontier = assault.owner->getFrontier();
+    Entity* owner = assault.owner;
+
+    ownerFrontier.erase(
+        std::remove_if(ownerFrontier.begin(), ownerFrontier.end(),
+            [this, owner](const Cell& cell) {
+                return !isFrontierCell(cell.first, cell.second, owner);
+            }),
+        ownerFrontier.end());
+
     for (const Cell& cell : captured)
     {
-        if (!isFrontierCell(cell.first, cell.second, assault.owner)) continue;
+        if (!isFrontierCell(cell.first, cell.second, owner)) continue;
         if (std::find(ownerFrontier.begin(), ownerFrontier.end(), cell)
             == ownerFrontier.end())
         {
