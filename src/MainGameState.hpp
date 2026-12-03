@@ -92,6 +92,8 @@ class MainGameState : public GameState
         void handleQuitConfirmInput();
         void renderQuitConfirm();
 
+        void renderKeyHints();
+
         //pausa de la partida (tecla P)
         bool show_pause = false;
         Button pause_resume_button;

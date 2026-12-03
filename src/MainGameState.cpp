@@ -31,6 +31,17 @@ constexpr float CAMERA_DRAG_THRESHOLD = 4.0f;
 const char* const MENU_FONT_REGULAR_KEY = "menu.font.regular";
 const char* const MENU_FONT_BOLD_KEY = "menu.font.bold";
 
+// Controles que se muestran en la pantalla de pausa: tecla y descripción.
+struct ControlHint { const char* key; const char* description; };
+constexpr ControlHint PAUSE_CONTROLS[] = {
+    {"P",     "Pausar / continuar"},
+    {"Q",     "Abandonar la partida"},
+    {"Rueda", "Zoom del mapa"},
+    {"ESC",   "Cancelar el ataque"},
+    {"F1",    "Panel de debug"},
+    {"F2",    "Silenciar el audio"},
+};
+
 Color cellColor(const TerritoryCell& cell)
 {
     if (cell.owner != nullptr) return cell.owner->getColor();
@@ -709,13 +720,35 @@ void MainGameState::renderQuitConfirm()
                          std::max(2.0f, 2.0f * ui_layout.scale), ui_theme.text);
 }
 
+void MainGameState::renderKeyHints()
+{
+    ui_layout.update(GetScreenWidth(), GetScreenHeight());
+
+    Font* regular = ResourceManager::getFont(MENU_FONT_REGULAR_KEY);
+    const Font& font = regular ? *regular : GetFontDefault();
+
+    const char* text = "P Pausa  -  Q Salir  -  Rueda Zoom  -  F1 Debug  -  F2 Silencio";
+    const float size = 16.0f * ui_layout.scale;
+    const Vector2 measure = MeasureTextEx(font, text, size, 1.0f);
+
+    const float margin = 24.0f * ui_layout.scale;
+    const Rectangle slider = getAttackSliderBounds();
+    const float x = static_cast<float>(GetScreenWidth()) - margin - measure.x;
+
+    // Si no cabe a la derecha del slider de ataque, no se dibuja para no solaparlo.
+    if (x < slider.x + slider.width + margin) return;
+
+    const float y = slider.y + (slider.height - measure.y) * 0.5f;
+    DrawTextEx(font, text, Vector2{x, y}, size, 1.0f, ui_theme.textMuted);
+}
+
 void MainGameState::updatePauseLayout()
 {
     ui_layout.update(GetScreenWidth(), GetScreenHeight());
 
-    pause_panel_rect = ui_layout.rect(660.0f, 400.0f, 600.0f, 280.0f);
-    pause_resume_button.bounds = ui_layout.rect(700.0f, 590.0f, 240.0f, 56.0f);
-    pause_exit_button.bounds = ui_layout.rect(980.0f, 590.0f, 240.0f, 56.0f);
+    pause_panel_rect = ui_layout.rect(660.0f, 300.0f, 600.0f, 480.0f);
+    pause_resume_button.bounds = ui_layout.rect(700.0f, 690.0f, 240.0f, 56.0f);
+    pause_exit_button.bounds = ui_layout.rect(980.0f, 690.0f, 240.0f, 56.0f);
     pause_resume_button.label = "Continuar";
     pause_resume_button.style = ButtonStyle::Primary;
     pause_resume_button.fontSize = ui_theme.smallButtonFontSize;
@@ -791,6 +824,27 @@ void MainGameState::renderPause()
         Vector2{pause_panel_rect.x + (pause_panel_rect.width - textMeasure.x) * 0.5f,
                 pause_panel_rect.y + 110.0f * ui_layout.scale},
         textSize, 1.0f, ui_theme.textMuted);
+
+    // Listado de controles: tecla (en negrita) y su descripción.
+    const float sectionSize = 22.0f * ui_layout.scale;
+    const char* section = "CONTROLES";
+    const Vector2 sectionMeasure = MeasureTextEx(titleFont, section, sectionSize, 1.0f);
+    DrawTextEx(titleFont, section,
+        Vector2{pause_panel_rect.x + (pause_panel_rect.width - sectionMeasure.x) * 0.5f,
+                pause_panel_rect.y + 150.0f * ui_layout.scale},
+        sectionSize, 1.0f, ui_theme.text);
+
+    const float rowSize = 20.0f * ui_layout.scale;
+    const float rowStep = 32.0f * ui_layout.scale;
+    const float keyX = pause_panel_rect.x + 140.0f * ui_layout.scale;
+    const float descX = pause_panel_rect.x + 270.0f * ui_layout.scale;
+    float rowY = pause_panel_rect.y + 195.0f * ui_layout.scale;
+    for (const ControlHint& hint : PAUSE_CONTROLS)
+    {
+        DrawTextEx(titleFont, hint.key, Vector2{keyX, rowY}, rowSize, 1.0f, ui_theme.text);
+        DrawTextEx(textFont, hint.description, Vector2{descX, rowY}, rowSize, 1.0f, ui_theme.textMuted);
+        rowY += rowStep;
+    }
 
     pause_resume_button.draw(ui_theme, ui_layout.scale, &titleFont);
     pause_exit_button.draw(ui_theme, ui_layout.scale, &titleFont);
@@ -1740,6 +1794,7 @@ void MainGameState::render()
     renderAlliancePanel();
     if (!gameOver && winner == nullptr) {
         renderZoomButtons();
+        renderKeyHints();
     }
     renderAllianceToast();
 
