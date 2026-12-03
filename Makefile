@@ -54,7 +54,7 @@ INCS    := -I $(SRC_DIR) $(addprefix -I ,$(patsubst %/,%,$(wildcard vendor/*/)))
 LDFLAGS := $(addprefix -L ,$(LIBDIRS))
 
 # ---- Reglas -----------------------------------------------------------------
-.PHONY: check-emsdk web web-serve web-chrome all clean install run clean-ccache-stats clean-ccache ccache-stats
+.PHONY: check-emsdk web web-serve web-chrome all clean install run dist clean-ccache-stats clean-ccache ccache-stats
 .DEFAULT_GOAL := all
 
 dist: 
