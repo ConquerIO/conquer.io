@@ -103,6 +103,11 @@ private:
         float timer = 0.0f;
     };
 
+    struct BotAttackDecision {
+        Target target;
+        Entity* boat_target = nullptr;
+    };
+
     void createEntities(string playerName, Color playerColor);
     void resetEntities(string playerName, Color playerColor);
     void spawnEntity(Entity* entity, int x, int y);
@@ -110,9 +115,11 @@ private:
     std::size_t computeAttackResistance(const Target& target) const;
     bool isFrontierCell(int x, int y, Entity* owner) const;
     bool entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const;
+    void collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const;
     void rebuildFrontier(Entity* owner);
     void addExposedFrontier(Entity* victim, int x, int y);
-    Target chooseBotTarget(Entity* owner) const;
+    BotAttackDecision chooseBotTarget(Entity* owner);
+    Entity* findBotBoatTarget(Entity* owner);
     Entity* randomNeighborEntity(Entity* owner, bool avoidAllies) const;
     std::size_t getPlayerPixels(Entity* owner) const;
     float getPlayerTroops(Entity* owner) const;

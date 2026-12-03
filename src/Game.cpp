@@ -221,19 +221,44 @@ void Game::update(float deltaTime)
         }
         if (bot->getTarget().isNone())
         {
-            if (bot->shouldStartAttack(deltaTime))
-            {
-                const Target target = chooseBotTarget(bot);
-                //igual aqui, al atacar se rompe la alianza
-                if (target.isEnemy() && target.getEntity() != nullptr&& alliances.areAllied(bot, target.getEntity())){
-                    Entity* other = target.getEntity();
-                    if (other == getPlayer()){
-                        pushAllianceEvent(AllianceEvent::Type::Broken, bot);
+            if (bot->shouldStartAttack(deltaTime)){
+                const BotAttackDecision decision = chooseBotTarget(bot);
+
+                if (decision.boat_target != nullptr){
+                    const std::size_t available = bot->getTroops();
+
+                    if (available >= 2)
+                    {
+                        std::size_t troops = static_cast<std::size_t>(static_cast<float>(available) * bot->getAttackRatio());
+
+                        troops = std::max<std::size_t>(1, troops);
+                        if (troops >= available) {
+                            troops = available - 1;
+                        }
+
+                        if (spawnBoat(bot, decision.boat_target, troops)) {
+                            continue;
+                        }
                     }
-                    alliances.breakAlliance(bot, other);
+
+                    bot->setTarget(Target::land());
+                    bot->beginAttack(bot->getAttackRatio(),computeAttackResistance(Target::land()));
                 }
-                bot->setTarget(target);
-                bot->beginAttack(bot->getAttackRatio(), computeAttackResistance(target));
+                else{
+                    const Target& target = decision.target;
+
+                    //igual aqui, al atacar se rompe la alianza
+                    if (target.isEnemy() && target.getEntity() != nullptr && alliances.areAllied(bot, target.getEntity())){
+                        Entity* other = target.getEntity();
+                        if (other == getPlayer()) {
+                            pushAllianceEvent(AllianceEvent::Type::Broken, bot);
+                        }
+                        alliances.breakAlliance(bot, other);
+                    }
+
+                    bot->setTarget(target);
+                    bot->beginAttack(bot->getAttackRatio(),computeAttackResistance(target));
+                }
             }
         }
         else if (bot->shouldExpand(deltaTime, ATTACK_INTERVAL)
@@ -491,38 +516,97 @@ Entity* Game::findCoordinatedTarget(Entity* owner) const
 }
 
 
-Target Game::chooseBotTarget(Entity* owner) const
-{
-    if (tuning.coordinated_attacks) { //si permite ataques coordinados
+Entity* Game::findBotBoatTarget(Entity* owner){
+    if (owner == nullptr) {
+        return nullptr;
+    }
+
+    std::vector<Entity*> candidates;
+    candidates.reserve(entities.size());
+
+    for (Entity* entity : entities) {
+        if (entity == nullptr || entity == owner) {
+            continue;
+        }
+        if (entity->getCellCount() == 0){
+            continue;
+        }
+        if (alliances.areAllied(owner, entity)) {
+            continue;
+        }
+
+        candidates.push_back(entity);
+    }
+
+    if (candidates.empty()) {
+        return nullptr;
+    }
+
+    constexpr int MAX_BOAT_CHECKS = 6;
+    const int checks = std::min<int>(MAX_BOAT_CHECKS,static_cast<int>(candidates.size()));
+
+    const std::size_t start =static_cast<std::size_t>(std::rand()) % candidates.size();
+
+    for (int i = 0; i < checks; ++i) {
+        Entity* candidate = candidates[
+            (start + static_cast<std::size_t>(i)) % candidates.size()
+        ];
+
+        if (canTravelByWater(owner, candidate)) {
+            return candidate;
+        }
+    }
+
+    return nullptr;
+}
+
+Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
+    BotAttackDecision decision;
+
+    if (tuning.coordinated_attacks) {
         const float coordRoll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
 
         if (coordRoll < tuning.coordination_chance) {
             Entity* shared = findCoordinatedTarget(owner);
-            if (shared != nullptr) return Target::enemy(shared);
-        }
-    }
-
-    // Preferentemente tierra; con cierta probabilidad, una entidad fronteriza.
-    const float roll = static_cast<float>(std::rand())
-        / static_cast<float>(RAND_MAX);
-
-    if (roll < tuning.enemy_target_chance)
-    {
-        //prioriza atacar a los que no son aliados
-        Entity* enemy = randomNeighborEntity(owner, true);
-        if (enemy != nullptr) return Target::enemy(enemy);
-
-        //si solo quedan aliados pues se ataca a ellos
-        const float betrayRoll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
-
-        if (tuning.allow_bot_alliances && betrayRoll < tuning.betrayal_chance){
-            enemy = randomNeighborEntity(owner, false);
-            if (enemy != nullptr) {
-                return Target::enemy(enemy);
+            if (shared != nullptr) {
+                decision.target = Target::enemy(shared);
+                return decision;
             }
         }
     }
-    return Target::land();
+
+    const float roll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
+
+    Entity* landEnemy = randomNeighborEntity(owner, true);
+
+    if (roll < tuning.enemy_target_chance) {
+        if (landEnemy != nullptr) {
+            decision.target = Target::enemy(landEnemy);
+            return decision;
+        }
+
+        const float betrayRoll = static_cast<float>(std::rand())/ static_cast<float>(RAND_MAX);
+
+        if (tuning.allow_bot_alliances && betrayRoll < tuning.betrayal_chance) {
+            Entity* ally = randomNeighborEntity(owner, false);
+            if (ally != nullptr) {
+                decision.target = Target::enemy(ally);
+                return decision;
+            }
+        }
+    }
+
+    //si no hay en tierra intenta atacar por agua
+    if (landEnemy == nullptr) {
+        Entity* boatEnemy = findBotBoatTarget(owner);
+        if (boatEnemy != nullptr) {
+            decision.boat_target = boatEnemy;
+            return decision;
+        }
+    }
+
+    decision.target = Target::land();
+    return decision;
 }
 
 std::size_t Game::getPlayerPixels(Entity* owner) const {
@@ -868,6 +952,35 @@ void Game::tryBotDonation(Bot* bot)
     receiver->setTroops(receiver->getTroops() + amount);
 }
 
+void Game::collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const
+{
+    out.clear();
+    if (entity == nullptr) return;
+
+    const int cols = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < cols; ++x) {
+            const TerritoryCell& cell = map.getCell(x, y);
+            if (cell.owner != entity) continue;
+
+            for (int i = 0; i < 4; ++i) {
+                const int nx = x + NEIGHBOR_X[i];
+                const int ny = y + NEIGHBOR_Y[i];
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+
+                if (!map.getCell(nx, ny).isWater) continue;
+
+                const WaterPathfinder::Cell candidate{nx, ny};
+                if (std::find(out.begin(), out.end(), candidate) == out.end()) {
+                    out.push_back(candidate);
+                }
+            }
+        }
+    }
+}
+
 bool Game::entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const {
     if (entity == nullptr) return false;
 
@@ -911,13 +1024,13 @@ WaterPathfinder::Route Game::waterRoute(WaterPathfinder::Cell from,
 }
 
 WaterPathfinder::Route Game::boatRoute(const Entity* from, const Entity* to) {
-    WaterPathfinder::Cell fromCell{-1, -1};
-    WaterPathfinder::Cell toCell{-1, -1};
+    std::vector<WaterPathfinder::Cell> fromWater;
+    std::vector<WaterPathfinder::Cell> toWater;
 
-    if (!entityWaterNeighbor(from, fromCell)) return {};
-    if (!entityWaterNeighbor(to, toCell)) return {};
+    collectWaterNeighbors(from, fromWater);
+    collectWaterNeighbors(to, toWater);
 
-    return waterRoute(fromCell, toCell, fromCell);
+    return water_pathfinder.findRouteFromAny(fromWater, toWater);
 }
 
 bool Game::canTravelByWater(const Entity* from, const Entity* to) {
@@ -975,11 +1088,17 @@ void Game::decayBoatTroops() {
 void Game::updateBoats(float deltaTime) {
     for (auto it = boats.begin(); it != boats.end(); ) {
         const Entity* owner = (*it)->getOwner();
+        const Entity* destination = (*it)->getDestination();
+
         const bool ownerAlive = std::any_of(
             entities.begin(), entities.end(),
             [owner](const Entity* entity) { return entity == owner; });
 
-        if (!ownerAlive) {
+        const bool destinationAlive = destination != nullptr && std::any_of(
+            entities.begin(), entities.end(),
+            [destination](const Entity* entity) { return entity == destination; });
+
+        if (!ownerAlive || !destinationAlive) {
             it = boats.erase(it);
             continue;
         }
@@ -1104,12 +1223,21 @@ bool Game::expandNavalAssault(NavalAssault& assault)
     }
     assault.frontier.swap(nextFrontier);
 
-    // La frontera global del dueño solo recibe celdas nuevas; las entradas
-    // terrestres anteriores no se tocan.
+    //La frontera global del dueño se depura: las celdas que han dejado
+    //de ser borde se eliminan por la llegada del barco.
     std::vector<Cell>& ownerFrontier = assault.owner->getFrontier();
+    Entity* owner = assault.owner;
+
+    ownerFrontier.erase(
+        std::remove_if(ownerFrontier.begin(), ownerFrontier.end(),
+            [this, owner](const Cell& cell) {
+                return !isFrontierCell(cell.first, cell.second, owner);
+            }),
+        ownerFrontier.end());
+
     for (const Cell& cell : captured)
     {
-        if (!isFrontierCell(cell.first, cell.second, assault.owner)) continue;
+        if (!isFrontierCell(cell.first, cell.second, owner)) continue;
         if (std::find(ownerFrontier.begin(), ownerFrontier.end(), cell)
             == ownerFrontier.end())
         {

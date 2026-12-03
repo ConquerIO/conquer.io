@@ -83,6 +83,56 @@ bool WaterPathfinder::buildDistanceField(Cell to)
     return true;
 }
 
+bool WaterPathfinder::buildDistanceFieldMulti(const std::vector<Cell>& targets){
+    const std::size_t cellCount = map.getWidth() * map.getHeight();
+    dist.assign(cellCount, -1);
+    next.assign(cellCount, -1);
+    cachedTo = {-1, -1};
+
+    const int width = static_cast<int>(map.getWidth());
+    const int height = static_cast<int>(map.getHeight());
+
+    std::vector<int> queue;
+    queue.reserve(cellCount);
+
+    for (const Cell& target : targets) {
+        if (!isWaterCell(target)) continue;
+
+        const int index = indexOf(target);
+        if (dist[index] == 0) continue;
+
+        dist[index] = 0;
+        queue.push_back(index);
+    }
+
+    if (queue.empty()) return false;
+
+    for (std::size_t head = 0; head < queue.size(); ++head) {
+        const int current = queue[head];
+        const int x = current % width;
+        const int y = current / width;
+
+        for (int i = 0; i < 4; ++i) {
+            const int nx = x + NEIGHBOR_X[i];
+            const int ny = y + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+
+            const auto ux = static_cast<std::size_t>(nx);
+            const auto uy = static_cast<std::size_t>(ny);
+            if (!map.getCell(ux, uy).isWater) continue;
+
+            const int neighbor = indexOf({nx, ny});
+            if (dist[neighbor] != -1) continue;
+
+            dist[neighbor] = dist[current] + 1;
+            next[neighbor] = current;
+            queue.push_back(neighbor);
+        }
+    }
+
+    return true;
+}
+
 WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
 {
     Route route;
@@ -120,5 +170,47 @@ WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
 
     route.hasNextStep = true;
     route.nextStep = {nextIndex % width, nextIndex / width};
+    return route;
+}
+
+WaterPathfinder::Route WaterPathfinder::findRouteFromAny(const std::vector<Cell>& fromCells,const std::vector<Cell>& toCells){
+    Route route;
+    if (fromCells.empty() || toCells.empty()) return route;
+    if (!buildDistanceFieldMulti(toCells)) return route;
+
+    const int width = static_cast<int>(map.getWidth());
+    int bestSource = -1;
+
+    for (const Cell& from : fromCells) {
+        if (!isWaterCell(from)) continue;
+
+        const int index = indexOf(from);
+        if (dist[index] < 0) continue;
+
+        if (bestSource == -1 || dist[index] < dist[bestSource]) {
+            bestSource = index;
+        }
+    }
+
+    if (bestSource < 0) return route;
+
+    route.exists = true;
+    route.distance = dist[bestSource];
+
+    for (int current = bestSource; current != -1; current = next[current]) {
+        route.path.push_back({current % width, current / width});
+        if (dist[current] == 0) break;
+    }
+
+    route.boatOnRoute = true;
+
+    if (dist[bestSource] > 0) {
+        const int nextIndex = next[bestSource];
+        if (nextIndex >= 0) {
+            route.hasNextStep = true;
+            route.nextStep = {nextIndex % width, nextIndex / width};
+        }
+    }
+
     return route;
 }
