@@ -4,6 +4,9 @@
 #include <GameConfig.hpp>
 #include <DebugOverlay.hpp>
 #include <ContextMenu.hpp>
+#include "ui/UiLayout.hpp"
+#include "ui/UiTheme.hpp"
+#include "ui/UiWidgets.hpp"
 #include <raylib.h>
 #include <string>
 #include <iostream>
@@ -76,6 +79,30 @@ class MainGameState : public GameState
         bool handleZoomButtonsInput();
         void renderZoomButtons();
         void applyZoomStep(float steps);
+
+        //confirmacion para abandonar la partida (tecla Q)
+        bool show_quit_confirm = false;
+        int quit_selected = 1; // 0 = Abandonar, 1 = Cancelar (por defecto, la opción segura)
+        UiLayout ui_layout;
+        UiTheme ui_theme;
+        Button quit_yes_button;
+        Button quit_no_button;
+        Rectangle quit_panel_rect{};
+        void updateQuitConfirmLayout();
+        void handleQuitConfirmInput();
+        void renderQuitConfirm();
+
+        void renderKeyHints();
+
+        //pausa de la partida (tecla P)
+        bool show_pause = false;
+        Button pause_resume_button;
+        Button pause_exit_button;
+        int pause_selected = 0; // 0 = Reanudar, 1 = Salir
+        Rectangle pause_panel_rect{};
+        void updatePauseLayout();
+        void handlePauseInput();
+        void renderPause();
 
         std::string alliance_toast;
         float alliance_toast_timer = 0.0f;
