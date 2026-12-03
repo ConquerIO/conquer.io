@@ -28,6 +28,9 @@ constexpr float CAMERA_MIN_ZOOM = 0.5f;
 constexpr float CAMERA_MAX_ZOOM = 10.0f;
 constexpr float CAMERA_DRAG_THRESHOLD = 4.0f;
 
+const char* const MENU_FONT_REGULAR_KEY = "menu.font.regular";
+const char* const MENU_FONT_BOLD_KEY = "menu.font.bold";
+
 Color cellColor(const TerritoryCell& cell)
 {
     if (cell.owner != nullptr) return cell.owner->getColor();
@@ -612,6 +615,100 @@ void MainGameState::applyZoomStep(float steps){
     camera_zoom = std::clamp(camera_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
 }
 
+void MainGameState::updateQuitConfirmLayout()
+{
+    ui_layout.update(GetScreenWidth(), GetScreenHeight());
+
+    quit_panel_rect = ui_layout.rect(660.0f, 400.0f, 600.0f, 280.0f);
+    quit_yes_button.bounds = ui_layout.rect(700.0f, 590.0f, 240.0f, 56.0f);
+    quit_no_button.bounds = ui_layout.rect(980.0f, 590.0f, 240.0f, 56.0f);
+
+    quit_yes_button.label = "Abandonar";
+    quit_yes_button.style = ButtonStyle::Primary;
+    quit_yes_button.fontSize = ui_theme.smallButtonFontSize;
+    quit_no_button.label = "Cancelar";
+    quit_no_button.style = ButtonStyle::Secondary;
+    quit_no_button.fontSize = ui_theme.smallButtonFontSize;
+}
+
+void MainGameState::handleQuitConfirmInput()
+{
+    updateQuitConfirmLayout();
+
+    const Vector2 mouse = GetMousePosition();
+    quit_yes_button.update(mouse);
+    quit_no_button.update(mouse);
+
+    // Selección con teclado: Tab/arriba/abajo alternan, izquierda/derecha eligen directamente.
+    if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN))
+    {
+        quit_selected = 1 - quit_selected;
+    }
+    if (IsKeyPressed(KEY_LEFT))  quit_selected = 0;
+    if (IsKeyPressed(KEY_RIGHT)) quit_selected = 1;
+
+    // El ratón también mueve la selección para que ambos métodos convivan.
+    if (quit_yes_button.hovered) quit_selected = 0;
+    if (quit_no_button.hovered)  quit_selected = 1;
+
+    const bool enterPressed = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
+    const bool confirm = quit_yes_button.clicked || (enterPressed && quit_selected == 0);
+    const bool cancel = quit_no_button.clicked || (enterPressed && quit_selected == 1)
+                        || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_Q);
+
+    if (confirm)
+    {
+        // Vuelve al menú inicial; la partida actual se destruye al reemplazar el estado.
+        state_machine->add_state(std::make_unique<MenuState>(), true);
+        return;
+    }
+
+    if (cancel)
+    {
+        show_quit_confirm = false;
+        quit_selected = 1;
+    }
+}
+
+void MainGameState::renderQuitConfirm()
+{
+    updateQuitConfirmLayout();
+
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.65f));
+    DrawRectangleRec(quit_panel_rect, ui_theme.panel);
+    DrawRectangleLinesEx(quit_panel_rect, std::max(1.0f, ui_layout.scale), ui_theme.border);
+
+    Font* bold = ResourceManager::getFont(MENU_FONT_BOLD_KEY);
+    Font* regular = ResourceManager::getFont(MENU_FONT_REGULAR_KEY);
+    const Font& titleFont = bold ? *bold : GetFontDefault();
+    const Font& textFont = regular ? *regular : GetFontDefault();
+
+    const float titleSize = 32.0f * ui_layout.scale;
+    const char* title = "¿Abandonar la partida?";
+    const Vector2 titleMeasure = MeasureTextEx(titleFont, title, titleSize, 1.0f);
+    DrawTextEx(titleFont, title,
+        Vector2{quit_panel_rect.x + (quit_panel_rect.width - titleMeasure.x) * 0.5f,
+                quit_panel_rect.y + 40.0f * ui_layout.scale},
+        titleSize, 1.0f, ui_theme.text);
+
+    const float textSize = 20.0f * ui_layout.scale;
+    const char* text = "Se perderá el progreso actual";
+    const Vector2 textMeasure = MeasureTextEx(textFont, text, textSize, 1.0f);
+    DrawTextEx(textFont, text,
+        Vector2{quit_panel_rect.x + (quit_panel_rect.width - textMeasure.x) * 0.5f,
+                quit_panel_rect.y + 110.0f * ui_layout.scale},
+        textSize, 1.0f, ui_theme.textMuted);
+
+    quit_yes_button.draw(ui_theme, ui_layout.scale, &titleFont);
+    quit_no_button.draw(ui_theme, ui_layout.scale, &titleFont);
+
+    // Marco de la opción seleccionada con el teclado.
+    const Rectangle& sel = quit_selected == 0 ? quit_yes_button.bounds : quit_no_button.bounds;
+    const float pad = 4.0f * ui_layout.scale;
+    DrawRectangleLinesEx(Rectangle{sel.x - pad, sel.y - pad, sel.width + 2 * pad, sel.height + 2 * pad},
+                         std::max(2.0f, 2.0f * ui_layout.scale), ui_theme.text);
+}
+
 void MainGameState::handleInput()
 {
     if (IsKeyPressed(KEY_F1)) {
@@ -637,6 +734,20 @@ void MainGameState::handleInput()
         if (GetCharPressed() != 0) {
             this->state_machine->add_state(std::make_unique<MenuState>(), true);
         }
+    }
+
+    if (show_quit_confirm) {
+        handleQuitConfirmInput();
+        return;
+    }
+
+    if (IsKeyPressed(KEY_Q) && !context_menu.isOpen() && game.getWinner() == nullptr)
+    {
+        show_quit_confirm = true;
+        quit_selected = 1;
+        dragging_camera = false;
+        dragging_attack_slider = false;
+        return;
     }
 
     if (handleAlliancePanelInput()) {
@@ -1254,6 +1365,8 @@ void MainGameState::executeContextAttack()
 
 void MainGameState::update(float deltaTime)
 {
+    if (show_quit_confirm) return;
+
     game.update(deltaTime);
     if (game.isOver()) game_over_timer += deltaTime;
 
@@ -1552,6 +1665,10 @@ void MainGameState::render()
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2,
                  screenHeight / 2 - 60, 54, GOLD);
+    }
+
+    if (show_quit_confirm) {
+        renderQuitConfirm();
     }
 
     //se dibuja la interfaz de debug
