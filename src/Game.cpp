@@ -752,6 +752,24 @@ bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY){
 Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
     BotAttackDecision decision;
 
+    Bot* bot = static_cast<Bot*>(owner);
+    if (bot != nullptr && bot->shouldTryNavalDiversion()) {
+        int neutralX = -1;
+        int neutralY = -1;
+
+        if (findBotNeutralBoatTarget(owner, neutralX, neutralY)) {
+            decision.neutral_x = neutralX;
+            decision.neutral_y = neutralY;
+            return decision;
+        }
+
+        Entity* boatEnemy = findBotBoatTarget(owner);
+        if (boatEnemy != nullptr) {
+            decision.boat_target = boatEnemy;
+            return decision;
+        }
+    }
+
     if (hasNeutralFrontier(owner)) {
         decision.target = Target::land();
         return decision;

@@ -33,6 +33,8 @@ public:
     bool shouldRequestAlliance(float deltaTime);
     bool shouldDonate(float deltaTime);
 
+    bool shouldTryNavalDiversion();
+
 private:
     BotTuning tuning;
 
@@ -42,4 +44,5 @@ private:
     float attack_ratio;          // fraccion de tropas [0.30, 0.70] del ataque actual
     float alliance_timer = 0.0f;
     float donation_timer = 0.0f;
+    int attacks_until_naval = 5;
 };

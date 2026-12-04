@@ -26,6 +26,7 @@ struct BotTuning { //parametros para configurar el nivel de difucultad de los bo
     float attack_delay_min = 12.0f;
     float attack_delay_max = 18.0f;
     float enemy_target_chance = 0.30f;
+    int naval_diversion_interval = 5;
 
     bool coordinated_attacks = false;
     float coordination_chance = 0.0f;
