@@ -5,10 +5,10 @@
 struct UiTheme {
     Color background{ 24, 29, 36, 255 };
     Color panel{ 14, 22, 32, 220 };
-    Color border{ 70, 90, 105, 255 };
-    Color borderFocus{ 52, 67, 80, 255 };
+    Color border{ 100, 112, 124, 255 };
+    Color borderFocus{ 200, 210, 220, 255 };
     Color text{ 242, 245, 247, 255 };
-    Color textMuted{ 138, 153, 168, 255 };
+    Color textMuted{ 188, 202, 214, 255 };
 
     Color primary{ 0, 117, 44, 255 };
     Color primaryHover{ 0, 150, 58, 255 };

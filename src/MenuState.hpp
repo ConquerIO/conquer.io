@@ -110,6 +110,7 @@ class MenuState : public GameState
         bool loadLogo();
         bool loadFontResource(const char* key, const char* relativePath);
         bool loadMenuFonts();
+        bool loadMenuBackground();
         
         // escanear la carpeta maps/ para encontrar PNGs
         std::string assetPath(const std::string& relativePath) const;
@@ -151,6 +152,7 @@ class MenuState : public GameState
         void handleMainMenuInput();
         void handleCustomizationInput();
         void renderMainMenu();
+        void renderMenuBackground();
         void renderCustomizationOverlay();
         void handleSettingsInput();
         void renderSettingsOverlay();
