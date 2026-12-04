@@ -172,9 +172,51 @@ void Game::update(float deltaTime)
     }
 
     for(auto it = entities.begin(); it != entities.end(); ){
-        if(*it != player && getPlayerPixels(*it) == 0){
-            alliances.removeEntity(*it);
+        Entity* dead = *it;
+
+        if(dead != player && getPlayerPixels(dead) == 0){
+            alliances.removeEntity(dead);
+
+            for (Entity* other : entities) {
+                if (other == dead
+                    || other->getTarget().getEntity() != dead) {
+                    continue;
+                }
+
+                if (other == player) {
+                    player->cancelAttack();
+                } else {
+                    other->endAttack();
+                }
+            }
+
+            if (winner == dead) {
+                winner = nullptr;
+            }
+
+            boats.erase(
+                std::remove_if(boats.begin(), boats.end(),
+                    [dead](const std::unique_ptr<Boat>& boat) {
+                        if (boat->getOwner() == dead) return true;
+
+                        const Target& target = boat->getAssaultTarget();
+                        return target.isEnemy()
+                            && target.getEntity() == dead;
+                    }),
+                boats.end());
+
+            naval_assaults.erase(
+                std::remove_if(naval_assaults.begin(), naval_assaults.end(),
+                    [dead](const NavalAssault& assault) {
+                        if (assault.owner == dead) return true;
+
+                        return assault.target.isEnemy()
+                            && assault.target.getEntity() == dead;
+                    }),
+                naval_assaults.end());
+
             it = entities.erase(it);
+            delete dead;
         } else {
             ++it;
         }
