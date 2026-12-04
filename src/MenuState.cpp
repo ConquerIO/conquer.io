@@ -19,7 +19,7 @@ static const char* const MENU_FONT_P_REGULAR_KEY = "menu.font.p.regular";
 static const char* const MENU_FONT_PRESS_REGULAR_KEY = "menu.font.press.regular";
 static const char* const MENU_BACKGROUND_KEY = "menu.background";
 
-static constexpr float MENU_BACKGROUND_DIM = 0.0f;
+static constexpr float MENU_BACKGROUND_DIM = 0.45f;
 
 // colores disponibles para el territorio
 static const Color TERRITORY_COLORS[] = {
@@ -186,14 +186,16 @@ bool MenuState::loadMenuBackground(){
 void MenuState::updateLayout(){
     ui_layout.update(GetScreenWidth(), GetScreenHeight()); //calcula el factor de escalado y offsets para
 
+    constexpr float menuYOffset = 80.0f;
+
     //calcula donde se colocan los rectangulos en la pantalla real del menu
-    menu_layout.logo = ui_layout.rect(612.0f,  80.0f, 696.0f, 220.0f); //logo *2
-    menu_layout.nameField = ui_layout.rect(690.0f, 436.0f, 460.0f,  64.0f);
-    menu_layout.colorSelector = ui_layout.rect(1166.0f, 436.0f,  64.0f, 64.0f);
-    menu_layout.colorHint = ui_layout.rect(1246.0f, 456.0f, 260.0f, 24.0f);
-    menu_layout.primaryButton = ui_layout.rect(700.0f, 510.0f, 520.0f,  76.0f);
-    menu_layout.settingsButton = ui_layout.rect(860.0f, 630.0f, 200.0f,  56.0f);
-    menu_layout.exitButton = ui_layout.rect(860.0f, 710.0f, 200.0f,  56.0f);
+    menu_layout.logo = ui_layout.rect(612.0f,  80.0f + menuYOffset, 696.0f, 220.0f); //logo *2
+    menu_layout.nameField = ui_layout.rect(690.0f, 436.0f + menuYOffset, 460.0f,  64.0f);
+    menu_layout.colorSelector = ui_layout.rect(1166.0f, 436.0f + menuYOffset,  64.0f, 64.0f);
+    menu_layout.colorHint = ui_layout.rect(1246.0f, 456.0f + menuYOffset, 260.0f, 24.0f);
+    menu_layout.primaryButton = ui_layout.rect(700.0f, 510.0f + menuYOffset, 520.0f,  76.0f);
+    menu_layout.settingsButton = ui_layout.rect(860.0f, 630.0f + menuYOffset, 200.0f,  56.0f);
+    menu_layout.exitButton = ui_layout.rect(860.0f, 710.0f + menuYOffset, 200.0f,  56.0f);
     menu_layout.credits = ui_layout.rect(24.0f, 1046.0f, 500.0f, 30.0f);
     menu_layout.version = ui_layout.rect(1396.0f, 1046.0f, 500.0f, 30.0f);
 
@@ -724,8 +726,7 @@ void MenuState::renderMainMenu(){
     //carga y pinta el logo
     Texture2D* logo = ResourceManager::getTexture(LOGO_IMAGE_KEY);
     if (logo != nullptr) {
-        // escala entera para no romper el logo
-        const int logoScale = std::max(1, static_cast<int>(std::lround(GetScreenHeight() / 540.0f)));
+        const int logoScale = std::max(1, static_cast<int>(std::lround(ui_layout.scale * 2.0f)));
 
         const float logoWidth = logo->width * logoScale;
         const float logoHeight = logo->height * logoScale;
@@ -734,8 +735,8 @@ void MenuState::renderMainMenu(){
         
         const float nudgeLeft = 72.0f * ui_layout.scale; //para tirar el logo un poco a la izq
         Rectangle dest{ //donde y a que tamaño se dibuja
-            menu_layout.logo.x + (menu_layout.logo.width  - logoWidth)  * 0.5f - nudgeLeft,
-            menu_layout.logo.y + (menu_layout.logo.height - logoHeight) * 0.5f, logoWidth, logoHeight};
+            std::round(menu_layout.logo.x + (menu_layout.logo.width  - logoWidth)  * 0.5f - nudgeLeft),
+            std::round(menu_layout.logo.y + (menu_layout.logo.height - logoHeight) * 0.5f), logoWidth, logoHeight};
 
         DrawTexturePro(*logo, source, dest, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
     }
