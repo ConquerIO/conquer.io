@@ -92,6 +92,7 @@ public:
 
     bool spawnBoat(Entity* owner, Entity* destination, unsigned long troops);
     bool canBoatToNeutral(Entity* owner, int x, int y);
+    bool isNeutralLandReachableByLand(Entity* owner, int x, int y) const;
     bool spawnBoatToNeutral(Entity* owner, int x, int y,
                             unsigned long troops);
     const std::vector<std::unique_ptr<Boat>>& getBoats() const { return boats; }

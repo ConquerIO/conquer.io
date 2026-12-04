@@ -1122,6 +1122,13 @@ bool Game::canBoatToNeutral(Entity* owner, int x, int y) {
     return water_pathfinder.findRouteFromAny(fromWater, info.waterCells).exists;
 }
 
+bool Game::isNeutralLandReachableByLand(Entity* owner, int x, int y) const {
+    if (owner == nullptr) return false;
+
+    const NeutralLandInfo info = analyzeNeutralLand(owner, x, y);
+    return info.valid && info.touchesOwner;
+}
+
 bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
     if (owner == nullptr || destination == nullptr || troops < 1) return false;
 
@@ -1159,7 +1166,8 @@ bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
     return true;
 }
 
-bool Game::spawnBoatToNeutral(Entity* owner, int x, int y,unsigned long troops) {
+bool Game::spawnBoatToNeutral(Entity* owner, int x, int y,
+                              unsigned long troops) {
     if (owner == nullptr || troops < 1) {
         return false;
     }
