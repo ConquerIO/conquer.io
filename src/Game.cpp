@@ -244,6 +244,27 @@ void Game::update(float deltaTime)
                     bot->setTarget(Target::land());
                     bot->beginAttack(bot->getAttackRatio(),computeAttackResistance(Target::land()));
                 }
+                else if (decision.neutral_x >= 0 && decision.neutral_y >= 0){
+                    const std::size_t available = bot->getTroops();
+
+                    if (available >= 2)
+                    {
+                        std::size_t troops = static_cast<std::size_t>(static_cast<float>(available) * bot->getAttackRatio());
+
+                        troops = std::max<std::size_t>(1, troops);
+                        if (troops >= available) {
+                            troops = available - 1;
+                        }
+
+                        if (spawnBoatToNeutral(bot, decision.neutral_x,
+                                               decision.neutral_y, troops)) {
+                            continue;
+                        }
+                    }
+
+                    bot->setTarget(Target::land());
+                    bot->beginAttack(bot->getAttackRatio(),computeAttackResistance(Target::land()));
+                }
                 else{
                     const Target& target = decision.target;
 
@@ -560,6 +581,137 @@ Entity* Game::findBotBoatTarget(Entity* owner){
     return nullptr;
 }
 
+bool Game::hasNeutralFrontier(Entity* owner) const
+{
+    if (owner == nullptr) return false;
+
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (const auto& cell : owner->getFrontier()) {
+        for (int i = 0; i < 4; ++i) {
+            const int nx = cell.first + NEIGHBOR_X[i];
+            const int ny = cell.second + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+
+            const TerritoryCell& neighbor = map.getCell(nx, ny);
+            if (!neighbor.isWater && neighbor.owner == nullptr) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
+{
+    outX = -1;
+    outY = -1;
+    if (owner == nullptr) return false;
+
+    std::vector<WaterPathfinder::Cell> fromWater;
+    collectWaterNeighbors(owner, fromWater);
+    if (fromWater.empty()) return false;
+
+    const int width = static_cast<int>(map.getWidth());
+    const int height = static_cast<int>(map.getHeight());
+    const std::size_t cellCount = map.getWidth() * map.getHeight();
+
+    std::vector<unsigned char> visited(cellCount, 0);
+    const std::size_t startOffset =
+        static_cast<std::size_t>(std::rand()) % cellCount;
+
+    constexpr int MAX_ROUTE_CHECKS = 8;
+    int routeChecks = 0;
+
+    for (std::size_t offset = 0; offset < cellCount; ++offset) {
+        const std::size_t index = (startOffset + offset) % cellCount;
+        if (visited[index]) continue;
+
+        const int startX = static_cast<int>(index % map.getWidth());
+        const int startY = static_cast<int>(index / map.getWidth());
+        const TerritoryCell& start = map.getCell(startX, startY);
+
+        if (start.isWater) {
+            visited[index] = 1;
+            continue;
+        }
+
+        std::vector<int> queue;
+        queue.push_back(static_cast<int>(index));
+        visited[index] = 1;
+
+        bool touchesOwner = false;
+        bool hasNeutral = false;
+        int neutralX = -1;
+        int neutralY = -1;
+        std::vector<WaterPathfinder::Cell> waterCells;
+
+        for (std::size_t head = 0; head < queue.size(); ++head) {
+            const int current = queue[head];
+            const int cx = current % width;
+            const int cy = current / width;
+            const TerritoryCell& cell = map.getCell(cx, cy);
+
+            if (cell.owner == owner) {
+                touchesOwner = true;
+            }
+
+            if (cell.owner == nullptr && !hasNeutral) {
+                hasNeutral = true;
+                neutralX = cx;
+                neutralY = cy;
+            }
+
+            for (int i = 0; i < 4; ++i) {
+                const int nx = cx + NEIGHBOR_X[i];
+                const int ny = cy + NEIGHBOR_Y[i];
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+
+                const TerritoryCell& neighbor = map.getCell(nx, ny);
+
+                if (neighbor.isWater) {
+                    if (cell.owner == nullptr) {
+                        const WaterPathfinder::Cell water{nx, ny};
+                        if (std::find(waterCells.begin(), waterCells.end(), water)
+                            == waterCells.end()) {
+                            waterCells.push_back(water);
+                        }
+                    }
+                    continue;
+                }
+
+                const std::size_t neighborIndex =
+                    static_cast<std::size_t>(ny) * map.getWidth()
+                    + static_cast<std::size_t>(nx);
+                if (visited[neighborIndex]) continue;
+
+                visited[neighborIndex] = 1;
+                queue.push_back(static_cast<int>(neighborIndex));
+            }
+        }
+
+        if (touchesOwner || !hasNeutral || waterCells.empty()) {
+            continue;
+        }
+
+        if (++routeChecks > MAX_ROUTE_CHECKS) {
+            return false;
+        }
+
+        const WaterPathfinder::Route route =
+            water_pathfinder.findRouteFromAny(fromWater, waterCells);
+        if (route.exists) {
+            outX = neutralX;
+            outY = neutralY;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
     BotAttackDecision decision;
 
@@ -601,6 +753,18 @@ Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
         Entity* boatEnemy = findBotBoatTarget(owner);
         if (boatEnemy != nullptr) {
             decision.boat_target = boatEnemy;
+            return decision;
+        }
+    }
+
+    // Si ya no puede expandirse por tierra, busca islas neutrales por mar.
+    if (landEnemy == nullptr && !hasNeutralFrontier(owner)) {
+        int neutralX = -1;
+        int neutralY = -1;
+
+        if (findBotNeutralBoatTarget(owner, neutralX, neutralY)) {
+            decision.neutral_x = neutralX;
+            decision.neutral_y = neutralY;
             return decision;
         }
     }
