@@ -1106,6 +1106,22 @@ bool Game::canTravelByWater(const Entity* from, const Entity* to) {
     return boatRoute(from, to).exists;
 }
 
+bool Game::canBoatToNeutral(Entity* owner, int x, int y) {
+    if (owner == nullptr) {
+        return false;
+    }
+
+    const NeutralLandInfo info = analyzeNeutralLand(owner, x, y);
+    if (!info.valid || info.touchesOwner || info.waterCells.empty()) {
+        return false;
+    }
+
+    std::vector<WaterPathfinder::Cell> fromWater;
+    collectWaterNeighbors(owner, fromWater);
+
+    return water_pathfinder.findRouteFromAny(fromWater, info.waterCells).exists;
+}
+
 bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
     if (owner == nullptr || destination == nullptr || troops < 1) return false;
 
@@ -1140,6 +1156,47 @@ bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
 
     boats.push_back(std::make_unique<Boat>(
         owner, std::move(path), Target::enemy(destination), troops));
+    return true;
+}
+
+bool Game::spawnBoatToNeutral(Entity* owner, int x, int y,unsigned long troops) {
+    if (owner == nullptr || troops < 1) {
+        return false;
+    }
+
+    const NeutralLandInfo info = analyzeNeutralLand(owner, x, y);
+    if (!info.valid || info.touchesOwner || info.waterCells.empty()) {
+        return false;
+    }
+
+    std::vector<WaterPathfinder::Cell> fromWater;
+    collectWaterNeighbors(owner, fromWater);
+
+    const WaterPathfinder::Route route =water_pathfinder.findRouteFromAny(fromWater, info.waterCells);
+    if (!route.exists || route.path.empty()) {
+        return false;
+    }
+
+    const std::size_t available = owner->getTroops();
+    if (available < static_cast<std::size_t>(troops)) {
+        troops = static_cast<unsigned long>(available);
+    }
+    if (troops < 1) {
+        return false;
+    }
+    owner->setTroops(available - static_cast<std::size_t>(troops));
+
+    std::vector<Vector2> path;
+    path.reserve(route.path.size());
+    for (const auto& cell : route.path) {
+        path.push_back(Vector2{
+            static_cast<float>(cell.first) + 0.5f,
+            static_cast<float>(cell.second) + 0.5f
+        });
+    }
+
+    boats.push_back(std::make_unique<Boat>(
+        owner, std::move(path), Target::land(), troops));
     return true;
 }
 
