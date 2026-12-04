@@ -1070,7 +1070,7 @@ bool Game::spawnBoat(Entity* owner, Entity* destination, unsigned long troops) {
     }
 
     boats.push_back(std::make_unique<Boat>(
-        owner, std::move(path), destination, troops));
+        owner, std::move(path), Target::enemy(destination), troops));
     return true;
 }
 
@@ -1088,17 +1088,25 @@ void Game::decayBoatTroops() {
 void Game::updateBoats(float deltaTime) {
     for (auto it = boats.begin(); it != boats.end(); ) {
         const Entity* owner = (*it)->getOwner();
-        const Entity* destination = (*it)->getDestination();
+        const Target& assaultTarget = (*it)->getAssaultTarget();
 
         const bool ownerAlive = std::any_of(
             entities.begin(), entities.end(),
             [owner](const Entity* entity) { return entity == owner; });
 
-        const bool destinationAlive = destination != nullptr && std::any_of(
-            entities.begin(), entities.end(),
-            [destination](const Entity* entity) { return entity == destination; });
+        bool targetAlive = true;
 
-        if (!ownerAlive || !destinationAlive) {
+        if (assaultTarget.isEnemy()) {
+            Entity* targetEntity = assaultTarget.getEntity();
+
+            targetAlive = targetEntity != nullptr && std::any_of(
+                entities.begin(), entities.end(),
+                [targetEntity](const Entity* entity) {
+                    return entity == targetEntity;
+                });
+        }
+
+        if (!ownerAlive || !targetAlive) {
             it = boats.erase(it);
             continue;
         }
@@ -1120,10 +1128,11 @@ void Game::updateBoats(float deltaTime) {
 void Game::startNavalAssault(const Boat& boat)
 {
     Entity* owner = boat.getOwner();
-    Entity* destination = boat.getDestination();
-    if (owner == nullptr || destination == nullptr) return;
+    if (owner == nullptr) return;
 
-    const Target target = Target::enemy(destination);
+    const Target target = boat.getAssaultTarget();
+    if (target.isNone()) return;
+    if (target.isEnemy() && target.getEntity() == nullptr) return;
 
     const int landingX = static_cast<int>(std::floor(boat.getTarget().x));
     const int landingY = static_cast<int>(std::floor(boat.getTarget().y));

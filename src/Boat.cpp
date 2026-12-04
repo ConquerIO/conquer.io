@@ -2,10 +2,10 @@
 #include <cmath>
 #include <utility>
 
-Boat::Boat(Entity* owner, std::vector<Vector2> path, Entity* destination,
+Boat::Boat(Entity* owner, std::vector<Vector2> path, Target assault_target,
            unsigned long troops)
     : owner(owner),
-      destination(destination),
+      assault_target(assault_target),
       position(path.empty() ? Vector2{0.0f, 0.0f} : path.front()),
       target(path.empty() ? Vector2{0.0f, 0.0f} : path.back()),
       troops(troops),
