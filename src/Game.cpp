@@ -1570,14 +1570,20 @@ void Game::updateNavalAssaults(float deltaTime)
     for (auto it = naval_assaults.begin(); it != naval_assaults.end(); )
     {
         NavalAssault& assault = *it;
-        Entity* targetEntity = assault.target.getEntity();
 
         const bool ownerAlive = std::any_of(
             entities.begin(), entities.end(),
             [&assault](Entity* entity) { return entity == assault.owner; });
-        const bool targetAlive = targetEntity != nullptr && std::any_of(
-            entities.begin(), entities.end(),
-            [targetEntity](Entity* entity) { return entity == targetEntity; });
+
+        bool targetAlive = true;
+
+        if (assault.target.isEnemy()) {
+            Entity* targetEntity = assault.target.getEntity();
+
+            targetAlive = targetEntity != nullptr && std::any_of(
+                entities.begin(), entities.end(),
+                [targetEntity](Entity* entity) { return entity == targetEntity; });
+        }
 
         if (!ownerAlive || !targetAlive
             || assault.frontier.empty()
