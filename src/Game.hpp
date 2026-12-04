@@ -91,6 +91,9 @@ public:
                                       WaterPathfinder::Cell boat);
 
     bool spawnBoat(Entity* owner, Entity* destination, unsigned long troops);
+    bool canBoatToNeutral(Entity* owner, int x, int y);
+    bool spawnBoatToNeutral(Entity* owner, int x, int y,
+                            unsigned long troops);
     const std::vector<std::unique_ptr<Boat>>& getBoats() const { return boats; }
 
 private:
@@ -108,6 +111,12 @@ private:
         Entity* boat_target = nullptr;
     };
 
+    struct NeutralLandInfo {
+        bool valid = false;
+        bool touchesOwner = false;
+        std::vector<WaterPathfinder::Cell> waterCells;
+    };
+
     void createEntities(string playerName, Color playerColor);
     void resetEntities(string playerName, Color playerColor);
     void spawnEntity(Entity* entity, int x, int y);
@@ -116,6 +125,8 @@ private:
     bool isFrontierCell(int x, int y, Entity* owner) const;
     bool entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const;
     void collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const;
+    NeutralLandInfo analyzeNeutralLand(const Entity* owner,
+                                       int x, int y) const;
     void rebuildFrontier(Entity* owner);
     void addExposedFrontier(Entity* victim, int x, int y);
     BotAttackDecision chooseBotTarget(Entity* owner);

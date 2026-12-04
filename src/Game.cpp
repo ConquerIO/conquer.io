@@ -981,6 +981,75 @@ void Game::collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinde
     }
 }
 
+Game::NeutralLandInfo Game::analyzeNeutralLand(
+    const Entity* owner, int startX, int startY) const
+{
+    NeutralLandInfo info;
+
+    if (startX < 0 || startY < 0
+        || startX >= static_cast<int>(map.getWidth())
+        || startY >= static_cast<int>(map.getHeight())) {
+        return info;
+    }
+
+    const TerritoryCell& start = map.getCell(startX, startY);
+    if (start.isWater || start.owner != nullptr) {
+        return info;
+    }
+
+    const int width = static_cast<int>(map.getWidth());
+    const int height = static_cast<int>(map.getHeight());
+    const std::size_t cellCount = map.getWidth() * map.getHeight();
+
+    std::vector<unsigned char> visited(cellCount, 0);
+    std::vector<int> queue;
+    queue.reserve(cellCount);
+
+    const int startIndex = startY * width + startX;
+    visited[startIndex] = 1;
+    queue.push_back(startIndex);
+
+    for (std::size_t head = 0; head < queue.size(); ++head) {
+        const int current = queue[head];
+        const int cx = current % width;
+        const int cy = current / width;
+        const TerritoryCell& cell = map.getCell(cx, cy);
+
+        if (owner != nullptr && cell.owner == owner) {
+            info.touchesOwner = true;
+        }
+
+        for (int i = 0; i < 4; ++i) {
+            const int nx = cx + NEIGHBOR_X[i];
+            const int ny = cy + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+
+            const TerritoryCell& neighbor = map.getCell(nx, ny);
+
+            if (neighbor.isWater) {
+                if (cell.owner == nullptr) {
+                    const WaterPathfinder::Cell water{nx, ny};
+                    if (std::find(info.waterCells.begin(),
+                                  info.waterCells.end(),
+                                  water) == info.waterCells.end()) {
+                        info.waterCells.push_back(water);
+                    }
+                }
+                continue;
+            }
+
+            const int neighborIndex = ny * width + nx;
+            if (visited[neighborIndex]) continue;
+
+            visited[neighborIndex] = 1;
+            queue.push_back(neighborIndex);
+        }
+    }
+
+    info.valid = true;
+    return info;
+}
+
 bool Game::entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const {
     if (entity == nullptr) return false;
 
