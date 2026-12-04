@@ -581,30 +581,87 @@ Entity* Game::findBotBoatTarget(Entity* owner){
     return nullptr;
 }
 
-bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
+bool Game::hasNeutralFrontier(Entity* owner) const
 {
+    if (owner == nullptr) return false;
+
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (const auto& cell : owner->getFrontier()) {
+        for (int i = 0; i < 4; ++i) {
+            const int nx = cell.first + NEIGHBOR_X[i];
+            const int ny = cell.second + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+
+            const TerritoryCell& neighbor = map.getCell(nx, ny);
+            if (!neighbor.isWater && neighbor.owner == nullptr) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+bool Game::isNeutralIslandClaimed(const std::vector<WaterPathfinder::Cell>& waterCells) const{
+    for (const auto& boat : boats) {
+        if (!boat->getAssaultTarget().isLand()) {
+            continue;
+        }
+
+        const Vector2 target = boat->getTarget();
+        const WaterPathfinder::Cell cell{
+            static_cast<int>(std::floor(target.x)),
+            static_cast<int>(std::floor(target.y))
+        };
+
+        if (std::find(waterCells.begin(), waterCells.end(), cell) != waterCells.end()) {
+            return true;
+        }
+    }
+
+    for (const NavalAssault& assault : naval_assaults) {
+        if (!assault.target.isLand()) {
+            continue;
+        }
+
+        if (std::find(waterCells.begin(), waterCells.end(), assault.landing) != waterCells.end()) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY){
     outX = -1;
     outY = -1;
-    if (owner == nullptr) return false;
+    if (owner == nullptr) {
+        return false;
+    }
 
     std::vector<WaterPathfinder::Cell> fromWater;
     collectWaterNeighbors(owner, fromWater);
-    if (fromWater.empty()) return false;
+    if (fromWater.empty()) {
+        return false;
+    }
 
     const int width = static_cast<int>(map.getWidth());
     const int height = static_cast<int>(map.getHeight());
     const std::size_t cellCount = map.getWidth() * map.getHeight();
 
     std::vector<unsigned char> visited(cellCount, 0);
-    const std::size_t startOffset =
-        static_cast<std::size_t>(std::rand()) % cellCount;
+    const std::size_t startOffset =static_cast<std::size_t>(std::rand()) % cellCount;
 
     constexpr int MAX_ROUTE_CHECKS = 8;
     int routeChecks = 0;
 
     for (std::size_t offset = 0; offset < cellCount; ++offset) {
         const std::size_t index = (startOffset + offset) % cellCount;
-        if (visited[index]) continue;
+        if (visited[index]) {
+            continue;
+        }
 
         const int startX = static_cast<int>(index % map.getWidth());
         const int startY = static_cast<int>(index / map.getWidth());
@@ -659,10 +716,10 @@ bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
                     continue;
                 }
 
-                const std::size_t neighborIndex =
-                    static_cast<std::size_t>(ny) * map.getWidth()
-                    + static_cast<std::size_t>(nx);
-                if (visited[neighborIndex]) continue;
+                const std::size_t neighborIndex = static_cast<std::size_t>(ny) * map.getWidth()+ static_cast<std::size_t>(nx);
+                if (visited[neighborIndex]) {
+                    continue;
+                }
 
                 visited[neighborIndex] = 1;
                 queue.push_back(static_cast<int>(neighborIndex));
@@ -673,12 +730,15 @@ bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
             continue;
         }
 
+        if (isNeutralIslandClaimed(waterCells)) {
+            continue;
+        }
+
         if (++routeChecks > MAX_ROUTE_CHECKS) {
             return false;
         }
 
-        const WaterPathfinder::Route route =
-            water_pathfinder.findRouteFromAny(fromWater, waterCells);
+        const WaterPathfinder::Route route = water_pathfinder.findRouteFromAny(fromWater, waterCells);
         if (route.exists) {
             outX = neutralX;
             outY = neutralY;
@@ -692,6 +752,20 @@ bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
 Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
     BotAttackDecision decision;
 
+    if (hasNeutralFrontier(owner)) {
+        decision.target = Target::land();
+        return decision;
+    }
+
+    int neutralX = -1;
+    int neutralY = -1;
+
+    if (findBotNeutralBoatTarget(owner, neutralX, neutralY)) {
+        decision.neutral_x = neutralX;
+        decision.neutral_y = neutralY;
+        return decision;
+    }
+
     if (tuning.coordinated_attacks) {
         const float coordRoll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
 
@@ -704,19 +778,16 @@ Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
         }
     }
 
-    const float roll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
-
     Entity* landEnemy = randomNeighborEntity(owner, true);
+    if (landEnemy != nullptr) {
+        decision.target = Target::enemy(landEnemy);
+        return decision;
+    }
 
-    if (roll < tuning.enemy_target_chance) {
-        if (landEnemy != nullptr) {
-            decision.target = Target::enemy(landEnemy);
-            return decision;
-        }
+    if (tuning.allow_bot_alliances) {
+        const float betrayRoll = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
 
-        const float betrayRoll = static_cast<float>(std::rand())/ static_cast<float>(RAND_MAX);
-
-        if (tuning.allow_bot_alliances && betrayRoll < tuning.betrayal_chance) {
+        if (betrayRoll < tuning.betrayal_chance) {
             Entity* ally = randomNeighborEntity(owner, false);
             if (ally != nullptr) {
                 decision.target = Target::enemy(ally);
@@ -725,23 +796,10 @@ Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
         }
     }
 
-    if (landEnemy == nullptr) {
-        int neutralX = -1;
-        int neutralY = -1;
-
-        if (findBotNeutralBoatTarget(owner, neutralX, neutralY)) {
-            decision.neutral_x = neutralX;
-            decision.neutral_y = neutralY;
-            return decision;
-        }
-    }
-
-    if (landEnemy == nullptr) {
-        Entity* boatEnemy = findBotBoatTarget(owner);
-        if (boatEnemy != nullptr) {
-            decision.boat_target = boatEnemy;
-            return decision;
-        }
+    Entity* boatEnemy = findBotBoatTarget(owner);
+    if (boatEnemy != nullptr) {
+        decision.boat_target = boatEnemy;
+        return decision;
     }
 
     decision.target = Target::land();
@@ -1419,6 +1477,7 @@ void Game::startNavalAssault(const Boat& boat)
     assault.target = target;
     assault.fuel = static_cast<std::size_t>(boat.getTroops());
     assault.resistance = std::max<std::size_t>(1, computeAttackResistance(target));
+    assault.landing = {landingX, landingY};
 
     using Cell = std::pair<int, int>;
     for (int i = 0; i < 4; ++i)

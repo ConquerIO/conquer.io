@@ -105,6 +105,7 @@ private:
         std::size_t fuel = 0;
         std::size_t resistance = 1;
         float timer = 0.0f;
+        WaterPathfinder::Cell landing{-1, -1};
     };
 
     struct BotAttackDecision {
@@ -134,6 +135,8 @@ private:
     void addExposedFrontier(Entity* victim, int x, int y);
     BotAttackDecision chooseBotTarget(Entity* owner);
     Entity* findBotBoatTarget(Entity* owner);
+    bool hasNeutralFrontier(Entity* owner) const;
+    bool isNeutralIslandClaimed(const std::vector<WaterPathfinder::Cell>& waterCells) const;
     bool findBotNeutralBoatTarget(Entity* owner, int& x, int& y);
     Entity* randomNeighborEntity(Entity* owner, bool avoidAllies) const;
     std::size_t getPlayerPixels(Entity* owner) const;
