@@ -17,6 +17,9 @@ static const char* const MENU_FONT_REGULAR_KEY = "menu.font.regular";
 static const char* const MENU_FONT_BOLD_KEY = "menu.font.bold";
 static const char* const MENU_FONT_P_REGULAR_KEY = "menu.font.p.regular";
 static const char* const MENU_FONT_PRESS_REGULAR_KEY = "menu.font.press.regular";
+static const char* const MENU_BACKGROUND_KEY = "menu.background";
+
+static constexpr float MENU_BACKGROUND_DIM = 0.0f;
 
 // colores disponibles para el territorio
 static const Color TERRITORY_COLORS[] = {
@@ -147,6 +150,37 @@ bool MenuState::loadMenuFonts(){
     const bool regular_p = loadFontResource(MENU_FONT_P_REGULAR_KEY, "assets/fonts/Pixelify_Sans/static/PixelifySans-SemiBold.ttf");
     const bool regular_press2p = loadFontResource(MENU_FONT_PRESS_REGULAR_KEY, "assets/fonts/Press_Start_2P/PressStart2P-Regular.ttf");
     return regular && bold && regular_p && regular_press2p;
+}
+
+bool MenuState::loadMenuBackground(){
+    if (ResourceManager::getTexture(MENU_BACKGROUND_KEY) != nullptr) {
+        return true;
+    }
+
+    if (ResourceManager::getInstance() == nullptr) {
+        return false;
+    }
+
+    const std::string path = assetPath("assets/images/menu_background.png");
+    if (!FileExists(path.c_str())) {
+        return false;
+    }
+
+    Image image = LoadImage(path.c_str());
+    if (image.data == nullptr) {
+        return false;
+    }
+
+    Texture2D texture = LoadTextureFromImage(image);
+    UnloadImage(image);
+
+    if (texture.id == 0) {
+        return false;
+    }
+
+    SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+    ResourceManager::loadTexture(MENU_BACKGROUND_KEY, texture);
+    return true;
 }
 
 void MenuState::updateLayout(){
@@ -337,6 +371,7 @@ void MenuState::init()
     // (cargar fuentes, texturas, audio, etc.)
     loadLogo();
     loadMenuFonts();
+    loadMenuBackground();
     scanAvailableMaps();
 
     create_button.label = "CREAR PARTIDA";
@@ -648,6 +683,37 @@ void MenuState::update(float deltaTime){
 }
 
 // --- renderizado de menu, personalizacion y settings ---
+void MenuState::renderMenuBackground(){
+    Texture2D* background = ResourceManager::getTexture(MENU_BACKGROUND_KEY);
+    if (background == nullptr) {
+        return;
+    }
+
+    const float screenWidth = static_cast<float>(GetScreenWidth());
+    const float screenHeight = static_cast<float>(GetScreenHeight());
+    const float textureWidth = static_cast<float>(background->width);
+    const float textureHeight = static_cast<float>(background->height);
+
+    Rectangle source{0.0f, 0.0f, textureWidth, textureHeight};
+
+    const float screenAspect = screenWidth / screenHeight;
+    const float textureAspect = textureWidth / textureHeight;
+
+    if (screenAspect > textureAspect) {
+        // La pantalla es más ancha: recortar arriba y abajo.
+        source.height = textureWidth / screenAspect;
+        source.y = (textureHeight - source.height) * 0.5f;
+    } else {
+        // La pantalla es más alta: recortar izquierda y derecha.
+        source.width = textureHeight * screenAspect;
+        source.x = (textureWidth - source.width) * 0.5f;
+    }
+
+    Rectangle dest{0.0f, 0.0f, screenWidth, screenHeight};
+    DrawTexturePro(*background, source, dest, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, MENU_BACKGROUND_DIM));
+}
 
 void MenuState::renderMainMenu(){
     updateLayout();
@@ -872,7 +938,8 @@ void MenuState::render()
 {
     BeginDrawing();
     ClearBackground(ui_theme.background);
-
+    
+    renderMenuBackground();
     renderMainMenu();
 
     if (show_customization){
