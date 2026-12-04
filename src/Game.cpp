@@ -581,29 +581,6 @@ Entity* Game::findBotBoatTarget(Entity* owner){
     return nullptr;
 }
 
-bool Game::hasNeutralFrontier(Entity* owner) const
-{
-    if (owner == nullptr) return false;
-
-    const int columns = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
-
-    for (const auto& cell : owner->getFrontier()) {
-        for (int i = 0; i < 4; ++i) {
-            const int nx = cell.first + NEIGHBOR_X[i];
-            const int ny = cell.second + NEIGHBOR_Y[i];
-            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
-
-            const TerritoryCell& neighbor = map.getCell(nx, ny);
-            if (!neighbor.isWater && neighbor.owner == nullptr) {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
 bool Game::findBotNeutralBoatTarget(Entity* owner, int& outX, int& outY)
 {
     outX = -1;
@@ -748,23 +725,21 @@ Game::BotAttackDecision Game::chooseBotTarget(Entity* owner){
         }
     }
 
-    //si no hay en tierra intenta atacar por agua
     if (landEnemy == nullptr) {
-        Entity* boatEnemy = findBotBoatTarget(owner);
-        if (boatEnemy != nullptr) {
-            decision.boat_target = boatEnemy;
-            return decision;
-        }
-    }
-
-    // Si ya no puede expandirse por tierra, busca islas neutrales por mar.
-    if (landEnemy == nullptr && !hasNeutralFrontier(owner)) {
         int neutralX = -1;
         int neutralY = -1;
 
         if (findBotNeutralBoatTarget(owner, neutralX, neutralY)) {
             decision.neutral_x = neutralX;
             decision.neutral_y = neutralY;
+            return decision;
+        }
+    }
+
+    if (landEnemy == nullptr) {
+        Entity* boatEnemy = findBotBoatTarget(owner);
+        if (boatEnemy != nullptr) {
+            decision.boat_target = boatEnemy;
             return decision;
         }
     }

@@ -134,7 +134,6 @@ private:
     void addExposedFrontier(Entity* victim, int x, int y);
     BotAttackDecision chooseBotTarget(Entity* owner);
     Entity* findBotBoatTarget(Entity* owner);
-    bool hasNeutralFrontier(Entity* owner) const;
     bool findBotNeutralBoatTarget(Entity* owner, int& x, int& y);
     Entity* randomNeighborEntity(Entity* owner, bool avoidAllies) const;
     std::size_t getPlayerPixels(Entity* owner) const;
