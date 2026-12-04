@@ -121,9 +121,6 @@ void Checkbox::update(Vector2 mouse) {
 }
 
 void Checkbox::draw(const UiTheme& theme, float scale, const Font* font) const {
-    const float box = 18.0f * scale;
-    const float boxY = bounds.y + (bounds.height - box) * 0.5f;
-
     Color boxFill = checked ? theme.primary : theme.secondary;
     Color boxBorder = checked ? theme.primary : theme.border;
     Color textColor = theme.text;
@@ -134,14 +131,23 @@ void Checkbox::draw(const UiTheme& theme, float scale, const Font* font) const {
         textColor = Fade(textColor, 0.45f);
     }
 
-    DrawRectangle(bounds.x, boxY, box, box, boxFill); //el rect ocupa el cuadrado y el nombre
-    DrawRectangleLinesEx({ bounds.x, boxY, box, box }, std::max(1.0f, scale), boxBorder);
+    const int boxSize = std::max(1, static_cast<int>(std::lround(18.0f * scale)));
+    const int boxX = static_cast<int>(std::lround(bounds.x));
+    const int boxY = static_cast<int>(std::lround(bounds.y + (bounds.height - boxSize) * 0.5f));
+
+    Rectangle boxRect{static_cast<float>(boxX), static_cast<float>(boxY), static_cast<float>(boxSize), static_cast<float>(boxSize)};
+
+    const float borderThickness = std::max(1.0f, static_cast<float>(std::round(scale)));
+
+    DrawRectangleRec(boxRect, boxFill);
+    DrawRectangleLinesEx(boxRect, borderThickness, boxBorder);
 
     const Font& f = font ? *font : GetFontDefault();
     const float fs = theme.checkboxFontSize * scale;
     const Vector2 ts = MeasureTextEx(f, label.c_str(), fs, 1.0f);
 
-    DrawTextEx(f, label.c_str(), { bounds.x + box + 10.0f * scale, bounds.y + (bounds.height - ts.y) * 0.5f }, fs, 1.0f, textColor);
+    DrawTextEx(
+        f, label.c_str(), {boxRect.x + boxRect.width + 10.0f * scale, bounds.y + (bounds.height - ts.y) * 0.5f}, fs, 1.0f, textColor);
 }
 
 bool Slider::update(Vector2 mouse) {
