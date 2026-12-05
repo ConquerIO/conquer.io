@@ -56,9 +56,6 @@ imgui.ini
 build/
 build-web/
 
-# Resultados de bench-multihilo-ccache.sh
-resultados-bench-*.md
-
 # Paquetes Debian generados
 *.deb
 *.changes
