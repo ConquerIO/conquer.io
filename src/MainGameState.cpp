@@ -1054,6 +1054,24 @@ void MainGameState::handleInput()
 
         //para la tierra normal nos expandimos solo con el click
         if (cell.owner == nullptr){
+            Player* player = game.getPlayer();
+
+            const bool sameLandmass =
+                game.isNeutralLandReachableByLand(player, column, row);
+
+            if (!sameLandmass) {
+                if (game.canBoatToNeutral(player, column, row)) {
+                    const int index = column
+                        + row * static_cast<int>(game.getMap().getWidth());
+
+                    context_boat_available = true;
+                    context_menu.open(index, GetMousePosition(),
+                                      GetScreenWidth(), GetScreenHeight());
+                    AudioManager::play(Sfx::ContextMenu);
+                }
+                return;
+            }
+
             if (!playerHasNeutralFrontier()){
                 return;
             }
@@ -1477,10 +1495,14 @@ void MainGameState::executeContextBoat(){
         static_cast<float>(player->getTroops())
         * static_cast<float>(attack_percent) / 100.0f);
 
-    if (game.spawnBoat(player, cell.owner, boatTroops)) {
+    const bool launched = cell.owner != nullptr
+        ? game.spawnBoat(player, cell.owner, boatTroops)
+        : game.spawnBoatToNeutral(player, column, row, boatTroops);
+
+    if (launched) {
         AudioManager::play(Sfx::ContextMenu);
         // Se mantiene el menú abierto para poder lanzar varios barcos
-        // (incluso contra el mismo enemigo) sin tener que volver a abrirlo.
+        // contra el mismo enemigo o isla sin volver a abrirlo.
         return;
     }
 

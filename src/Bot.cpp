@@ -62,6 +62,19 @@ bool Bot::shouldDonate(float deltaTime){
     return true;
 }
 
+bool Bot::shouldTryNavalDiversion(){
+    if (tuning.naval_diversion_interval <= 0) {
+        return false;
+    }
+
+    if (--attacks_until_naval > 0) {
+        return false;
+    }
+
+    attacks_until_naval = tuning.naval_diversion_interval;
+    return true;
+}
+
 void Bot::reset()
 {
     attack_decision_timer = 0.0f;
@@ -83,6 +96,8 @@ void Bot::reset()
               tuning.donation_interval_min,
               tuning.donation_interval_max)
         : 0.0f;
+
+    attacks_until_naval = tuning.naval_diversion_interval;
 
     target = Target::none();
     attack_fuel = 0;

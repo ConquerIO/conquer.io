@@ -91,6 +91,10 @@ public:
                                       WaterPathfinder::Cell boat);
 
     bool spawnBoat(Entity* owner, Entity* destination, unsigned long troops);
+    bool canBoatToNeutral(Entity* owner, int x, int y);
+    bool isNeutralLandReachableByLand(Entity* owner, int x, int y) const;
+    bool spawnBoatToNeutral(Entity* owner, int x, int y,
+                            unsigned long troops);
     const std::vector<std::unique_ptr<Boat>>& getBoats() const { return boats; }
 
 private:
@@ -101,11 +105,20 @@ private:
         std::size_t fuel = 0;
         std::size_t resistance = 1;
         float timer = 0.0f;
+        WaterPathfinder::Cell landing{-1, -1};
     };
 
     struct BotAttackDecision {
         Target target;
         Entity* boat_target = nullptr;
+        int neutral_x = -1;
+        int neutral_y = -1;
+    };
+
+    struct NeutralLandInfo {
+        bool valid = false;
+        bool touchesOwner = false;
+        std::vector<WaterPathfinder::Cell> waterCells;
     };
 
     void createEntities(string playerName, Color playerColor);
@@ -116,10 +129,15 @@ private:
     bool isFrontierCell(int x, int y, Entity* owner) const;
     bool entityWaterNeighbor(const Entity* entity, WaterPathfinder::Cell& out) const;
     void collectWaterNeighbors(const Entity* entity,std::vector<WaterPathfinder::Cell>& out) const;
+    NeutralLandInfo analyzeNeutralLand(const Entity* owner,
+                                       int x, int y) const;
     void rebuildFrontier(Entity* owner);
     void addExposedFrontier(Entity* victim, int x, int y);
     BotAttackDecision chooseBotTarget(Entity* owner);
     Entity* findBotBoatTarget(Entity* owner);
+    bool hasNeutralFrontier(Entity* owner) const;
+    bool isNeutralIslandClaimed(const std::vector<WaterPathfinder::Cell>& waterCells) const;
+    bool findBotNeutralBoatTarget(Entity* owner, int& x, int& y);
     Entity* randomNeighborEntity(Entity* owner, bool avoidAllies) const;
     std::size_t getPlayerPixels(Entity* owner) const;
     float getPlayerTroops(Entity* owner) const;
