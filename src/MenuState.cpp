@@ -73,7 +73,7 @@ std::string MenuState::assetPath(const std::string& relativePath) const{
 
 void MenuState::scanAvailableMaps(){
     available_maps.clear();
-    
+
     const std::string mapsDir = assetPath("maps");
     //utilizamos las funciones de la libreria de raylib para ver los mapas creados
     if (!DirectoryExists(mapsDir.c_str())) {
@@ -732,7 +732,7 @@ void MenuState::renderMainMenu(){
         const float logoHeight = logo->height * logoScale;
 
         Rectangle source{0.0f, 0.0f, static_cast<float>(logo->width), static_cast<float>(logo->height)}; //la textura del logo
-        
+
         const float nudgeLeft = 72.0f * ui_layout.scale; //para tirar el logo un poco a la izq
         Rectangle dest{ //donde y a que tamaño se dibuja
             std::round(menu_layout.logo.x + (menu_layout.logo.width  - logoWidth)  * 0.5f - nudgeLeft),
@@ -769,7 +769,7 @@ void MenuState::renderMainMenu(){
 
         DrawTextEx(*regular, "Desarrollado por WarGames ©", Vector2{menu_layout.credits.x, menu_layout.credits.y}, small, 1.0f, ui_theme.textMuted);
 
-        const char* version = "v0.1.0-alpha";
+        const char* version = "v1.0.1";
         const Vector2 versionSize = MeasureTextEx(*regular, version, small, 1.0f);
         DrawTextEx(*regular, version, Vector2{menu_layout.version.x + menu_layout.version.width - versionSize.x, menu_layout.version.y}, small, 1.0f, ui_theme.textMuted);
     }
@@ -939,7 +939,7 @@ void MenuState::render()
 {
     BeginDrawing();
     ClearBackground(ui_theme.background);
-    
+
     renderMenuBackground();
     renderMainMenu();
 
