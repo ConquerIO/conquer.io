@@ -56,7 +56,7 @@ void frame()
 }
 
 int main()
-{   
+{
     Logger::debug("Inicializando seed...");
     initializeRandomSeed();
     Logger::debug("Seed inicializada correctamente");
@@ -65,7 +65,7 @@ int main()
 #ifdef __EMSCRIPTEN__
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 #endif
-    InitWindow(2560, 1440, "Conquer.io v0.1.0-alpha");
+    InitWindow(2560, 1440, "Conquer.io v1.0.1");
     ResourceManager::initialize();
 
     Logger::info("Inicializando audio...");
