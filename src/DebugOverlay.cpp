@@ -132,10 +132,16 @@ std::string architectureName()
 //para sacar la version del compilador
 std::string compilerName()
 {
+#if defined(_MSC_VER)
+    return "MSVC " + std::to_string(_MSC_FULL_VER);
+#elif defined(__VERSION__)
     std::string version = __VERSION__;
     const std::size_t space = version.find(' ');
     if (space != std::string::npos) version.resize(space);
     return version;
+#else
+    return "desconocido";
+#endif
 }
 
 //se hace el panel iniciar a mostrar
@@ -172,7 +178,9 @@ void section(const char* title)
 void kv(const char* label, const char* value)
 {
     ImGui::TextDisabled("%s", label);
-    ImGui::SameLine(LABEL_WIDTH);
+    const float labelWidth = ImGui::CalcTextSize(label).x;
+    ImGui::SameLine(std::max(LABEL_WIDTH, labelWidth + 12.0f));
+
     ImGui::TextUnformatted(value);
 }
 
@@ -274,7 +282,7 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
                          game.getTroopLimit(player)));
     kv("Territorio", format("%.2f %%  (%zu / %zu celdas)",
                             player_percent, player_cells, land_cells));
-    kv("Dificultad bots", format("%s  (sin efecto aun)",
+    kv("Dificultad bots", format("%s",
                                  difficultyName(config.difficulty).c_str()));
 
     section("JUGADOR");
@@ -285,6 +293,24 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
     kv("Objetivo", targetName(player->getTarget()));
     kv("Celdas / frontera", format("%zu / %zu",
                                    player_cells, player->getFrontier().size()));
+
+    section("ALIANZAS");
+    {
+        const AllianceManager& alliances = game.getAlliances();
+
+        kv("Aliados", format("%zu", alliances.countAllies(player)));
+        kv("Solicitudes recibidas", format("%zu", alliances.countPendingTo(player)));
+        kv("Solicitudes enviadas", format("%zu", alliances.countPendingFrom(player)));
+
+        float cooldown = 0.0f;
+        const Target& target = player->getTarget();
+
+        if (target.isEnemy() && target.getEntity() != nullptr){
+            cooldown = alliances.cooldownRemaining(player, target.getEntity(), game.getTime());
+        }
+
+        kv("Cooldown objetivo",cooldown > 0.0f ? format("%.1f s", cooldown): std::string("ninguno"));
+    }
 
     section("BOTS");
     if (alive_bots == 0)
