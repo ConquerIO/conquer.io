@@ -17,7 +17,7 @@ void Entity::setAttackFuel(std::size_t fuel){
 
 void Entity::beginAttack(float ratio, std::size_t resistance){
     if (ratio < 0.0f) ratio = 0.0f;
-    if (ratio > 1.0f) ratio = 1.0f;
+    if (ratio > 0.99f) ratio = 0.99f;
 
     // P = tropas totales en el momento de lanzar el ataque (antes de comprometer).
     const std::size_t total = troops;
@@ -25,7 +25,7 @@ void Entity::beginAttack(float ratio, std::size_t resistance){
     this->attack_fuel += committed;
     this->troops -= committed;
 
-    attack_resistence = std::max<std::size_t>(1, resistance);                      
+    attack_resistence = std::max<std::size_t>(1, resistance);
 }
 
 void Entity::endAttack(){
