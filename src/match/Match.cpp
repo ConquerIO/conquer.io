@@ -3,7 +3,6 @@
 #include "ecs/factories/NationFactory.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/queries/WaterQueries.hpp"
-#include "ecs/resources/Fleet.hpp"
 #include "ecs/systems/game/AllianceSystem.hpp"
 #include "ecs/systems/game/BoatSystem.hpp"
 #include "ecs/systems/game/BotAISystem.hpp"
@@ -28,7 +27,6 @@ Match::Match(std::string playerName, Color playerColor, const GameConfig& config
     ctx.emplace<MatchState>();
     ctx.emplace<MapChanges>();
     ctx.emplace<AllianceEventQueue>();
-    ctx.emplace<Fleet>();
     ctx.emplace<AllianceManager>();
     ctx.emplace<WaterPathfinder>();
     ctx.emplace<Map>(loadMap());
@@ -51,7 +49,6 @@ void Match::reset()
 
     ctx.get<MatchState>() = MatchState{};
     ctx.get<AllianceEventQueue>().events.clear();
-    ctx.get<Fleet>() = Fleet{};
 
     MapChanges& changes = ctx.get<MapChanges>();
     changes.cells.clear();
@@ -159,7 +156,6 @@ float Match::getTickTimer() const { return reg.ctx().get<MatchState>().tick_time
 unsigned Match::getMapGeneration() const { return reg.ctx().get<MapChanges>().generation; }
 unsigned Match::getMapVersion() const { return reg.ctx().get<MapChanges>().version; }
 std::size_t Match::getLandCellCount() const { return nation::landCellCount(getMap()); }
-const std::vector<Boat>& Match::getBoats() const { return reg.ctx().get<Fleet>().boats; }
 std::vector<entt::entity> Match::getNations() const { return nation::ordered(reg); }
 AllianceManager& Match::getAlliances() { return reg.ctx().get<AllianceManager>(); }
 const AllianceManager& Match::getAlliances() const { return reg.ctx().get<AllianceManager>(); }

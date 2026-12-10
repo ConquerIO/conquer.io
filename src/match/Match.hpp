@@ -55,7 +55,6 @@ public:
     unsigned getMapGeneration() const;
     unsigned getMapVersion() const;
     std::size_t getLandCellCount() const;
-    const std::vector<Boat>& getBoats() const;
 
     // Naciones vivas, ordenadas por índice (jugador primero).
     std::vector<entt::entity> getNations() const;

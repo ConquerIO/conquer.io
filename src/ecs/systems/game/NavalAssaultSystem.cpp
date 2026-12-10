@@ -1,8 +1,8 @@
 #include "ecs/systems/game/NavalAssaultSystem.hpp"
+#include "ecs/components/game/NavalAssault.hpp"
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
-#include "ecs/resources/Fleet.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "world/Map.hpp"
 #include <algorithm>
@@ -116,18 +116,18 @@ bool expand(entt::registry& registry, NavalAssault& assault)
 
 }
 
-void start(entt::registry& registry, const Boat& boat)
+void start(entt::registry& registry, const Boat& boat, Vector2 landingPoint)
 {
-    const entt::entity owner = boat.getOwner();
+    const entt::entity owner = boat.owner;
     if (!nation::alive(registry, owner)) return;
 
-    const Target target = boat.getAssaultTarget();
+    const Target target = boat.assault_target;
     if (target.isNone()) return;
     if (target.isEnemy() && target.getEntity() == entt::null) return;
 
     const Map& map = registry.ctx().get<Map>();
-    const int landingX = static_cast<int>(std::floor(boat.getTarget().x));
-    const int landingY = static_cast<int>(std::floor(boat.getTarget().y));
+    const int landingX = static_cast<int>(std::floor(landingPoint.x));
+    const int landingY = static_cast<int>(std::floor(landingPoint.y));
     const int columns = static_cast<int>(map.getWidth());
     const int rows = static_cast<int>(map.getHeight());
     if (landingX < 0 || landingY < 0 || landingX >= columns || landingY >= rows) return;
@@ -135,7 +135,7 @@ void start(entt::registry& registry, const Boat& boat)
     NavalAssault assault;
     assault.owner = owner;
     assault.target = target;
-    assault.fuel = static_cast<std::size_t>(boat.getTroops());
+    assault.fuel = static_cast<std::size_t>(boat.troops);
     assault.resistance = std::max<std::size_t>(1, nation::attackResistance(registry, target));
     assault.landing = {landingX, landingY};
 
@@ -156,18 +156,15 @@ void start(entt::registry& registry, const Boat& boat)
 
     if (assault.frontier.empty()) return;
 
-    registry.ctx().get<Fleet>().assaults.push_back(std::move(assault));
+    registry.emplace<NavalAssault>(registry.create(), std::move(assault));
 }
 
 void update(entt::registry& registry, float deltaTime)
 {
-    std::vector<NavalAssault>& assaults = registry.ctx().get<Fleet>().assaults;
-    if (assaults.empty()) return;
+    std::vector<entt::entity> finished;
 
-    for (auto it = assaults.begin(); it != assaults.end(); )
+    for (auto [entity, assault] : registry.view<NavalAssault>().each())
     {
-        NavalAssault& assault = *it;
-
         const bool ownerAlive = nation::alive(registry, assault.owner);
         const bool targetAlive = !assault.target.isEnemy()
             || nation::alive(registry, assault.target.getEntity());
@@ -176,12 +173,11 @@ void update(entt::registry& registry, float deltaTime)
             || assault.frontier.empty()
             || assault.fuel < assault.resistance)
         {
-            it = assaults.erase(it);
+            finished.push_back(entity);
             continue;
         }
 
         assault.timer += deltaTime;
-        bool finished = false;
         while (assault.timer >= ATTACK_INTERVAL)
         {
             assault.timer -= ATTACK_INTERVAL;
@@ -189,14 +185,13 @@ void update(entt::registry& registry, float deltaTime)
                 || assault.frontier.empty()
                 || assault.fuel < assault.resistance)
             {
-                finished = true;
+                finished.push_back(entity);
                 break;
             }
         }
-
-        if (finished) it = assaults.erase(it);
-        else ++it;
     }
+
+    registry.destroy(finished.begin(), finished.end());
 }
 
 } // namespace naval_assault_system

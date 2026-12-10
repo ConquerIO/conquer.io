@@ -1,8 +1,10 @@
 #include "ecs/systems/game/BoatSystem.hpp"
+#include "ecs/components/game/Boat.hpp"
+#include "ecs/components/game/NavalAssault.hpp"
 #include "ecs/components/game/Nation.hpp"
+#include "ecs/factories/BoatFactory.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/queries/WaterQueries.hpp"
-#include "ecs/resources/Fleet.hpp"
 #include "ecs/systems/game/CombatActions.hpp"
 #include "ecs/systems/game/NavalAssaultSystem.hpp"
 #include <algorithm>
@@ -38,6 +40,31 @@ bool embark(entt::registry& registry, entt::entity owner, unsigned long& troops)
     return true;
 }
 
+// Avanza el barco BOAT_SPEED celdas por segundo siguiendo su ruta.
+void move(Position& position, Waypoints& route, float deltaTime)
+{
+    if (route.arrived() || deltaTime <= 0.0f) return;
+
+    float remaining = BOAT_SPEED * deltaTime;
+
+    while (remaining > 0.0f && !route.arrived()) {
+        const Vector2 waypoint = route.path[route.next];
+        const float dx = waypoint.x - position.value.x;
+        const float dy = waypoint.y - position.value.y;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+
+        if (distance <= remaining) {
+            position.value = waypoint;
+            remaining -= distance;
+            ++route.next;
+        } else {
+            position.value.x += dx / distance * remaining;
+            position.value.y += dy / distance * remaining;
+            remaining = 0.0f;
+        }
+    }
+}
+
 }
 
 bool spawnBoat(entt::registry& registry, entt::entity owner, entt::entity destination, unsigned long troops)
@@ -52,8 +79,7 @@ bool spawnBoat(entt::registry& registry, entt::entity owner, entt::entity destin
     // Igual que un ataque terrestre, lanzar un barco rompe la alianza.
     combat::breakAllianceOnAttack(registry, owner, destination);
 
-    registry.ctx().get<Fleet>().boats.emplace_back(
-        owner, toWaypoints(route), Target::enemy(destination), troops);
+    boat_factory::createBoat(registry, owner, toWaypoints(route), Target::enemy(destination), troops);
     return true;
 }
 
@@ -76,79 +102,78 @@ bool spawnBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int
 
     if (!embark(registry, owner, troops)) return false;
 
-    registry.ctx().get<Fleet>().boats.emplace_back(
-        owner, toWaypoints(route), Target::land(), troops);
+    boat_factory::createBoat(registry, owner, toWaypoints(route), Target::land(), troops);
     return true;
 }
 
 void decay(entt::registry& registry)
 {
-    std::vector<Boat>& boats = registry.ctx().get<Fleet>().boats;
-    for (auto it = boats.begin(); it != boats.end(); ) {
-        it->decayTroops();
-        if (it->getTroops() < 1) it = boats.erase(it);
-        else ++it;
+    std::vector<entt::entity> sunk;
+    for (auto [entity, boat] : registry.view<Boat>().each()) {
+        boat.troops = static_cast<unsigned long>(
+            (static_cast<unsigned long long>(boat.troops) * 99ULL) / 100ULL);
+        if (boat.troops < 1) sunk.push_back(entity);
     }
+    registry.destroy(sunk.begin(), sunk.end());
 }
 
 void update(entt::registry& registry, float deltaTime)
 {
-    std::vector<Boat>& boats = registry.ctx().get<Fleet>().boats;
-    for (std::size_t i = 0; i < boats.size(); ) {
-        Boat& boat = boats[i];
-        const Target& assaultTarget = boat.getAssaultTarget();
+    std::vector<entt::entity> lost;
+    std::vector<entt::entity> arrived;
 
-        const bool ownerAlive = nation::alive(registry, boat.getOwner());
-        const bool targetAlive = !assaultTarget.isEnemy()
-            || nation::alive(registry, assaultTarget.getEntity());
+    for (auto [entity, boat, position, route] : registry.view<const Boat, Position, Waypoints>().each()) {
+        const bool ownerAlive = nation::alive(registry, boat.owner);
+        const bool targetAlive = !boat.assault_target.isEnemy()
+            || nation::alive(registry, boat.assault_target.getEntity());
 
         if (!ownerAlive || !targetAlive) {
-            boats.erase(boats.begin() + static_cast<std::ptrdiff_t>(i));
+            lost.push_back(entity);
             continue;
         }
 
-        boat.update(deltaTime);
-        if (boat.hasArrived()) {
-            // El barco se consume, pero sus tropas siguen como asalto naval.
-            const Boat arrived = boat;
-            boats.erase(boats.begin() + static_cast<std::ptrdiff_t>(i));
-            naval_assault_system::start(registry, arrived);
-        } else {
-            ++i;
-        }
+        move(position, route, deltaTime);
+        if (route.arrived()) arrived.push_back(entity);
+    }
+
+    registry.destroy(lost.begin(), lost.end());
+
+    // El barco se consume, pero sus tropas siguen como asalto naval.
+    for (entt::entity entity : arrived) {
+        const Boat boat = registry.get<Boat>(entity);
+        const Vector2 landing = registry.get<Waypoints>(entity).destination();
+        naval_assault_system::start(registry, boat, landing);
+        registry.destroy(entity);
     }
 }
 
 void forgetNation(entt::registry& registry, entt::entity dead)
 {
-    Fleet& fleet = registry.ctx().get<Fleet>();
+    std::vector<entt::entity> doomed;
 
-    fleet.boats.erase(
-        std::remove_if(fleet.boats.begin(), fleet.boats.end(),
-            [dead](const Boat& boat) {
-                if (boat.getOwner() == dead) return true;
-                const Target& target = boat.getAssaultTarget();
-                return target.isEnemy() && target.getEntity() == dead;
-            }),
-        fleet.boats.end());
+    for (auto [entity, boat] : registry.view<const Boat>().each()) {
+        if (boat.owner == dead
+            || (boat.assault_target.isEnemy() && boat.assault_target.getEntity() == dead)) {
+            doomed.push_back(entity);
+        }
+    }
 
-    fleet.assaults.erase(
-        std::remove_if(fleet.assaults.begin(), fleet.assaults.end(),
-            [dead](const NavalAssault& assault) {
-                if (assault.owner == dead) return true;
-                return assault.target.isEnemy() && assault.target.getEntity() == dead;
-            }),
-        fleet.assaults.end());
+    for (auto [entity, assault] : registry.view<const NavalAssault>().each()) {
+        if (assault.owner == dead
+            || (assault.target.isEnemy() && assault.target.getEntity() == dead)) {
+            doomed.push_back(entity);
+        }
+    }
+
+    registry.destroy(doomed.begin(), doomed.end());
 }
 
 bool isNeutralIslandClaimed(const entt::registry& registry, const std::vector<WaterPathfinder::Cell>& waterCells)
 {
-    const Fleet& fleet = registry.ctx().get<Fleet>();
+    for (auto [entity, boat, route] : registry.view<const Boat, const Waypoints>().each()) {
+        if (!boat.assault_target.isLand()) continue;
 
-    for (const Boat& boat : fleet.boats) {
-        if (!boat.getAssaultTarget().isLand()) continue;
-
-        const Vector2 target = boat.getTarget();
+        const Vector2 target = route.destination();
         const WaterPathfinder::Cell cell{
             static_cast<int>(std::floor(target.x)),
             static_cast<int>(std::floor(target.y))
@@ -159,7 +184,7 @@ bool isNeutralIslandClaimed(const entt::registry& registry, const std::vector<Wa
         }
     }
 
-    for (const NavalAssault& assault : fleet.assaults) {
+    for (auto [entity, assault] : registry.view<const NavalAssault>().each()) {
         if (!assault.target.isLand()) continue;
 
         if (std::find(waterCells.begin(), waterCells.end(), assault.landing) != waterCells.end()) {

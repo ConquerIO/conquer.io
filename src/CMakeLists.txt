@@ -1,7 +1,7 @@
 set(CONQUER_SOURCES
     app/GameState.cpp
     app/StateMachine.cpp
-    ecs/components/game/Boat.cpp
+    ecs/factories/BoatFactory.cpp
     ecs/factories/NationFactory.cpp
     ecs/queries/NationQueries.cpp
     ecs/queries/TerritoryQueries.cpp

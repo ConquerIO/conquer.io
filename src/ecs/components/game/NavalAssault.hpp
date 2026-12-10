@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-// Desembarco en curso: las tropas de un barco que ha llegado a la costa.
+// Componente de un desembarco en curso: las tropas de un barco que ha llegado a la costa.
 struct NavalAssault {
     entt::entity owner = entt::null;
     Target target;

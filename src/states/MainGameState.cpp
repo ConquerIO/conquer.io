@@ -49,10 +49,10 @@ Color cellColor(const Match& game, const TerritoryCell& cell)
     return Color{55, 63, 73, 255};
 }
 
-void drawBoat(const Match& game, const Boat& boat)
+void drawBoat(const Match& game, const Boat& boat, const Position& boatPosition)
 {
-    const Color tint = boat.getOwner() != entt::null ? game.info(boat.getOwner()).color : WHITE;
-    const Vector2 position = boat.getPosition();
+    const Color tint = game.registry().valid(boat.owner) ? game.info(boat.owner).color : WHITE;
+    const Vector2 position = boatPosition.value;
     constexpr float size = 1.4f;
 
     Texture2D* texture = ResourceManager::getTexture(UiSprites::Ship);
@@ -70,17 +70,17 @@ void drawBoat(const Match& game, const Boat& boat)
 
 }
 
-void drawBoatTroops(const Boat& boat, const Camera2D& camera)
+void drawBoatTroops(const Boat& boat, const Position& boatPosition, const Camera2D& camera)
 {
     constexpr float boatWorldSize = 1.4f;
     const float boatScreenSize = boatWorldSize * camera.zoom;
     const int fontSize = std::max(1, static_cast<int>(std::lround(boatScreenSize)));
 
-    const Vector2 screenPos = GetWorldToScreen2D(boat.getPosition(), camera);
+    const Vector2 screenPos = GetWorldToScreen2D(boatPosition.value, camera);
     const int textX = static_cast<int>(screenPos.x + boatScreenSize * 0.5f);
     const int textY = static_cast<int>(screenPos.y - boatScreenSize * 0.5f);
 
-    const char* label = TextFormat("%lu", boat.getTroops());
+    const char* label = TextFormat("%lu", boat.troops);
     DrawText(label, textX + 1, textY + 1, fontSize, Fade(BLACK, 0.8f));
     DrawText(label, textX, textY, fontSize, RAYWHITE);
 }
@@ -1956,15 +1956,16 @@ void MainGameState::renderMap()
         }
     }
 
-    for (const auto& boat : game.getBoats()) {
-        drawBoat(game, boat);
+    const auto boats = game.registry().view<const Boat, const Position>();
+    for (auto [entity, boat, position] : boats.each()) {
+        drawBoat(game, boat, position);
     }
     EndMode2D();
 
     // El texto se dibuja en espacio de pantalla para que su tamaño coincida
     // con el del sprite después del zoom de la cámara.
-    for (const auto& boat : game.getBoats()) {
-        drawBoatTroops(boat, map_camera);
+    for (auto [entity, boat, position] : boats.each()) {
+        drawBoatTroops(boat, position, map_camera);
     }
 }
 

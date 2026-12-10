@@ -4,28 +4,26 @@
 #include <cstddef>
 #include <vector>
 
-class Boat {
-public:
-    Boat(entt::entity owner, std::vector<Vector2> path, Target assault_target,
-         unsigned long troops = 0);
-    entt::entity getOwner() const { return owner; }
-    const Target& getAssaultTarget() const { return assault_target; }
-    Vector2 getPosition() const { return position; }
-    const Vector2 getTarget() const { return target; }
-    unsigned long getTroops() const { return troops; }
-    void setTroops(unsigned long);
-    void decayTroops();
+// Componentes de un barco en navegación.
 
-    void update(float deltaTime);
-    bool hasArrived() const { return nextWaypoint >= waypoints.size(); }
+// Velocidad de los barcos en celdas por segundo.
+constexpr float BOAT_SPEED = 4.0f;
 
-    static constexpr float SPEED = 4.0f;
-private:
-    entt::entity owner;
-    Target assault_target;
-    Vector2 position;
-    Vector2 target;
-    unsigned long troops;
-    std::vector<Vector2> waypoints;
-    std::size_t nextWaypoint = 0;
+struct Boat {
+    entt::entity owner = entt::null;
+    Target assault_target;     // nación enemiga o tierra neutral
+    unsigned long troops = 0;  // tropas embarcadas (su propio combustible)
+};
+
+struct Position {
+    Vector2 value{0.0f, 0.0f};
+};
+
+// Ruta por los centros de las celdas de agua; `next` es el siguiente punto.
+struct Waypoints {
+    std::vector<Vector2> path;
+    std::size_t next = 0;
+
+    bool arrived() const { return next >= path.size(); }
+    Vector2 destination() const { return path.empty() ? Vector2{0.0f, 0.0f} : path.back(); }
 };
