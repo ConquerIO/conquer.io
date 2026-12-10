@@ -27,7 +27,7 @@ void addExposedFrontier(const Map& map, entt::entity victim, std::vector<Cell>& 
 bool hasNeutralFrontier(const Map& map, const std::vector<Cell>& frontier);
 
 // Vecino terrestre aleatorio (opcionalmente evitando aliados) o entt::null.
-entt::entity randomNeighbor(const entt::registry& registry, entt::entity owner, bool avoidAllies);
+entt::entity randomNeighbor(entt::registry& registry, entt::entity owner, bool avoidAllies);
 
 // Enemigo al que ataca un aliado y que también es vecino de `owner`.
 entt::entity findCoordinatedTarget(const entt::registry& registry, entt::entity owner);

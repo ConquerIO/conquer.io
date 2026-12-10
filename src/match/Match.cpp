@@ -2,7 +2,11 @@
 #include "ecs/components/game/BotBrain.hpp"
 #include "ecs/factories/NationFactory.hpp"
 #include "ecs/queries/NationQueries.hpp"
+#include "ecs/queries/TerritoryQueries.hpp"
+#include <unordered_map>
 #include "ecs/queries/WaterQueries.hpp"
+#include "ecs/resources/Random.hpp"
+#include "services/AppSettings.hpp"
 #include "ecs/systems/game/AllianceSystem.hpp"
 #include "ecs/systems/game/BoatSystem.hpp"
 #include "ecs/systems/game/BotAISystem.hpp"
@@ -25,6 +29,7 @@ Match::Match(std::string playerName, Color playerColor, const GameConfig& config
     ctx.emplace<GameConfig>(config);
     ctx.emplace<BotTuning>(tuningFor(config.difficulty));
     ctx.emplace<MatchState>();
+    seedRandom();
     ctx.emplace<MapChanges>();
     ctx.emplace<entt::dispatcher>();
     ctx.emplace<AllianceManager>();
@@ -35,12 +40,20 @@ Match::Match(std::string playerName, Color playerColor, const GameConfig& config
     nation_factory::createAll(reg, player_name, player_color, config, ctx.get<BotTuning>());
 }
 
-Map Match::loadMap() const
+void Match::seedRandom()
+{
+    const std::uint32_t seed = AppSettings::fixedSeed.value_or(std::random_device{}());
+    reg.ctx().insert_or_assign(Random{seed});
+    reg.ctx().get<MatchState>().seed = seed;
+    Logger::info(("Semilla de la partida: " + std::to_string(seed)).c_str());
+}
+
+Map Match::loadMap()
 {
     if (config.map_type == MapType::MAP_FILE && !config.map_filename.empty()) {
         return Map::fromImage(config.map_filename.c_str());
     }
-    return Map::generateMap(500, 500);
+    return Map::generateMap(500, 500, reg.ctx().get<Random>());
 }
 
 void Match::reset()
@@ -48,6 +61,7 @@ void Match::reset()
     auto& ctx = reg.ctx();
 
     ctx.get<MatchState>() = MatchState{};
+    seedRandom();
     ctx.get<entt::dispatcher>().clear(); // descarta eventos pendientes, conserva suscriptores
 
     MapChanges& changes = ctx.get<MapChanges>();
@@ -64,7 +78,7 @@ void Match::reset()
     ctx.get<AllianceManager>().reset(reg, config.numero_bots + 1);
 
     for (auto [bot, brain] : reg.view<BotBrain>().each()) {
-        bot_ai_system::resetBrain(brain, tuning);
+        bot_ai_system::resetBrain(brain, tuning, ctx.get<Random>());
     }
 
     // Esparce a los bots por el mapa
@@ -188,19 +202,49 @@ bool Match::isNeutralLandReachableByLand(entt::entity owner, int x, int y) const
 }
 
 #ifdef CONQUER_VERIFY_COUNTS
-// Solo para pruebas: compara los contadores incrementales con un escaneo completo.
+// Solo para pruebas: compara los contadores incrementales (celdas y costa de
+// cada nación) con un recorrido completo del mapa.
 void Match::verifyCellCounts() const {
     static unsigned long checks = 0, errors = 0;
+    const Map& map = getMap();
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
     const std::vector<entt::entity> nations = getNations();
+
     for (entt::entity entity : nations) {
         std::size_t scanned = 0;
-        for (const TerritoryCell& cell : getMap().getCells()) if (cell.owner == entity) ++scanned;
+        std::unordered_map<int, int> coast;
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < columns; ++x) {
+                if (map.getCell(x, y).owner != entity) continue;
+                ++scanned;
+                for (int i = 0; i < 4; ++i) {
+                    const int nx = x + territory::NEIGHBOR_X[i];
+                    const int ny = y + territory::NEIGHBOR_Y[i];
+                    if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+                    if (map.getCell(nx, ny).isWater) ++coast[ny * columns + nx];
+                }
+            }
+        }
         ++checks;
+
         const std::size_t counted = cellCount(entity);
         if (scanned != counted) {
             ++errors;
             Logger::error(("VERIFY: " + info(entity).name + " contador=" + std::to_string(counted)
                           + " real=" + std::to_string(scanned)).c_str());
+        }
+
+        const auto& cached = reg.get<Coast>(entity).water;
+        bool coastOk = cached.size() == coast.size();
+        for (const auto& [index, count] : coast) {
+            const auto it = cached.find(index);
+            if (it == cached.end() || it->second != count) { coastOk = false; break; }
+        }
+        if (!coastOk) {
+            ++errors;
+            Logger::error(("VERIFY: costa de " + info(entity).name + " cacheada=" + std::to_string(cached.size())
+                          + " real=" + std::to_string(coast.size())).c_str());
         }
     }
     if (checks % 2000 < nations.size()) {

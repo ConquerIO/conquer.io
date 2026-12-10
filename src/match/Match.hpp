@@ -86,7 +86,9 @@ private:
     std::string player_name;
     Color player_color;
 
-    Map loadMap() const;
+    Map loadMap();
+    // Siembra el generador de la partida (semilla fija de --seed o aleatoria).
+    void seedRandom();
 #ifdef CONQUER_VERIFY_COUNTS
     void verifyCellCounts() const;
 #endif

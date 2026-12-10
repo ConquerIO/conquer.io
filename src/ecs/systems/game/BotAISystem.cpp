@@ -6,12 +6,12 @@
 #include "ecs/queries/WaterQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
 #include "ecs/resources/MatchState.hpp"
+#include "ecs/resources/Random.hpp"
 #include "ecs/systems/game/AllianceSystem.hpp"
 #include "ecs/systems/game/BoatSystem.hpp"
 #include "ecs/systems/game/CombatActions.hpp"
 #include "ecs/systems/game/ExpansionSystem.hpp"
 #include <algorithm>
-#include <cstdlib>
 
 using territory::NEIGHBOR_X;
 using territory::NEIGHBOR_Y;
@@ -20,17 +20,6 @@ namespace bot_ai_system {
 
 namespace {
 
-// Valor aleatorio uniforme en [min, max].
-float randomRange(float min, float max)
-{
-    const float t = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
-    return min + t * (max - min);
-}
-
-float roll01()
-{
-    return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
-}
 
 struct Decision {
     Target target;
@@ -41,38 +30,38 @@ struct Decision {
 
 // ---- Temporizadores de la IA ------------------------------------------------
 
-bool shouldStartAttack(BotBrain& brain, Attack& attack, const BotTuning& tuning, float deltaTime)
+bool shouldStartAttack(BotBrain& brain, Attack& attack, const BotTuning& tuning, Random& random, float deltaTime)
 {
     brain.attack_decision_timer += deltaTime;
     if (brain.attack_decision_timer < brain.next_attack_delay) return false;
 
     brain.attack_decision_timer = 0.0f;
-    brain.next_attack_delay = randomRange(tuning.attack_delay_min, tuning.attack_delay_max);
-    brain.attack_ratio = randomRange(tuning.min_attack_ratio, tuning.max_attack_ratio);
+    brain.next_attack_delay = random.range(tuning.attack_delay_min, tuning.attack_delay_max);
+    brain.attack_ratio = random.range(tuning.min_attack_ratio, tuning.max_attack_ratio);
     attack.expand_timer = 0.0f;
     return true;
 }
 
-bool shouldRequestAlliance(BotBrain& brain, const BotTuning& tuning, float deltaTime)
+bool shouldRequestAlliance(BotBrain& brain, const BotTuning& tuning, Random& random, float deltaTime)
 {
     if (!tuning.allow_player_alliances && !tuning.allow_bot_alliances) return false;
 
     brain.alliance_timer -= deltaTime;
     if (brain.alliance_timer > 0.0f) return false;
 
-    brain.alliance_timer = randomRange(tuning.alliance_request_interval_min,
+    brain.alliance_timer = random.range(tuning.alliance_request_interval_min,
                                        tuning.alliance_request_interval_max);
     return true;
 }
 
-bool shouldDonate(BotBrain& brain, const BotTuning& tuning, float deltaTime)
+bool shouldDonate(BotBrain& brain, const BotTuning& tuning, Random& random, float deltaTime)
 {
     if (!tuning.allow_bot_donations) return false;
 
     brain.donation_timer -= deltaTime;
     if (brain.donation_timer > 0.0f) return false;
 
-    brain.donation_timer = randomRange(tuning.donation_interval_min, tuning.donation_interval_max);
+    brain.donation_timer = random.range(tuning.donation_interval_min, tuning.donation_interval_max);
     return true;
 }
 
@@ -103,7 +92,7 @@ entt::entity findBoatTarget(entt::registry& registry, entt::entity owner)
 
     constexpr int MAX_BOAT_CHECKS = 6;
     const int checks = std::min<int>(MAX_BOAT_CHECKS, static_cast<int>(candidates.size()));
-    const std::size_t start = static_cast<std::size_t>(std::rand()) % candidates.size();
+    const std::size_t start = registry.ctx().get<Random>().index(candidates.size());
 
     for (int i = 0; i < checks; ++i) {
         const entt::entity candidate = candidates[(start + static_cast<std::size_t>(i)) % candidates.size()];
@@ -123,7 +112,7 @@ bool findNeutralBoatTarget(entt::registry& registry, entt::entity owner, int& ou
     const Map& map = registry.ctx().get<Map>();
 
     std::vector<WaterPathfinder::Cell> fromWater;
-    water::collectWaterNeighbors(map, owner, fromWater);
+    water::collectWaterNeighbors(registry, owner, fromWater);
     if (fromWater.empty()) return false;
 
     const int width = static_cast<int>(map.getWidth());
@@ -131,7 +120,7 @@ bool findNeutralBoatTarget(entt::registry& registry, entt::entity owner, int& ou
     const std::size_t cellCount = map.getWidth() * map.getHeight();
 
     std::vector<unsigned char> visited(cellCount, 0);
-    const std::size_t startOffset = static_cast<std::size_t>(std::rand()) % cellCount;
+    const std::size_t startOffset = registry.ctx().get<Random>().index(cellCount);
 
     constexpr int MAX_ROUTE_CHECKS = 8;
     int routeChecks = 0;
@@ -214,6 +203,7 @@ bool findNeutralBoatTarget(entt::registry& registry, entt::entity owner, int& ou
 Decision chooseTarget(entt::registry& registry, entt::entity owner)
 {
     const BotTuning& tuning = registry.ctx().get<BotTuning>();
+    Random& random = registry.ctx().get<Random>();
     BotBrain& brain = registry.get<BotBrain>(owner);
     Decision decision;
 
@@ -238,7 +228,7 @@ Decision chooseTarget(entt::registry& registry, entt::entity owner)
         return decision;
     }
 
-    if (tuning.coordinated_attacks && roll01() < tuning.coordination_chance) {
+    if (tuning.coordinated_attacks && random.uniform01() < tuning.coordination_chance) {
         const entt::entity shared = territory::findCoordinatedTarget(registry, owner);
         if (shared != entt::null) {
             decision.target = Target::enemy(shared);
@@ -252,7 +242,7 @@ Decision chooseTarget(entt::registry& registry, entt::entity owner)
         return decision;
     }
 
-    if (tuning.allow_bot_alliances && roll01() < tuning.betrayal_chance) {
+    if (tuning.allow_bot_alliances && random.uniform01() < tuning.betrayal_chance) {
         const entt::entity ally = territory::randomNeighbor(registry, owner, false);
         if (ally != entt::null) {
             decision.target = Target::enemy(ally);
@@ -309,15 +299,15 @@ void startAttack(entt::registry& registry, entt::entity bot)
 
 }
 
-void resetBrain(BotBrain& brain, const BotTuning& tuning)
+void resetBrain(BotBrain& brain, const BotTuning& tuning, Random& random)
 {
     brain.attack_decision_timer = 0.0f;
-    brain.next_attack_delay = randomRange(tuning.first_attack_delay_min, tuning.first_attack_delay_max);
-    brain.attack_ratio = randomRange(tuning.min_attack_ratio, tuning.max_attack_ratio);
-    brain.alliance_timer = randomRange(tuning.alliance_request_interval_min,
+    brain.next_attack_delay = random.range(tuning.first_attack_delay_min, tuning.first_attack_delay_max);
+    brain.attack_ratio = random.range(tuning.min_attack_ratio, tuning.max_attack_ratio);
+    brain.alliance_timer = random.range(tuning.alliance_request_interval_min,
                                        tuning.alliance_request_interval_max);
     brain.donation_timer = tuning.allow_bot_donations
-        ? randomRange(tuning.donation_interval_min, tuning.donation_interval_max)
+        ? random.range(tuning.donation_interval_min, tuning.donation_interval_max)
         : 0.0f;
     brain.attacks_until_naval = tuning.naval_diversion_interval;
 }
@@ -325,23 +315,24 @@ void resetBrain(BotBrain& brain, const BotTuning& tuning)
 void update(entt::registry& registry, float deltaTime)
 {
     const BotTuning& tuning = registry.ctx().get<BotTuning>();
+    Random& random = registry.ctx().get<Random>();
 
     for (entt::entity bot : nation::ordered(registry))
     {
         if (!registry.all_of<BotBrain>(bot)) continue;
 
         BotBrain& brain = registry.get<BotBrain>(bot);
-        if (shouldRequestAlliance(brain, tuning, deltaTime)) {
+        if (shouldRequestAlliance(brain, tuning, random, deltaTime)) {
             alliance_system::tryBotAlliance(registry, bot);
         }
-        if (shouldDonate(brain, tuning, deltaTime)) {
+        if (shouldDonate(brain, tuning, random, deltaTime)) {
             alliance_system::tryBotDonation(registry, bot);
         }
 
         Attack& attack = registry.get<Attack>(bot);
         if (attack.target.isNone())
         {
-            if (shouldStartAttack(brain, attack, tuning, deltaTime)) {
+            if (shouldStartAttack(brain, attack, tuning, random, deltaTime)) {
                 startAttack(registry, bot);
             }
         }

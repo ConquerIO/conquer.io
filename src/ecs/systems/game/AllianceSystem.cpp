@@ -6,16 +6,16 @@
 #include "ecs/queries/TerritoryQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
 #include "ecs/resources/MatchState.hpp"
+#include "ecs/resources/Random.hpp"
 #include "ecs/systems/game/CombatActions.hpp"
-#include <cstdlib>
 #include <limits>
 
 namespace alliance_system {
 
 namespace {
-float roll01()
+float roll01(entt::registry& registry)
 {
-    return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
+    return registry.ctx().get<Random>().uniform01();
 }
 }
 
@@ -38,7 +38,7 @@ void update(entt::registry& registry)
 
         // Comprueba quién realiza la petición y, si está permitido, acepta con probabilidad
         const bool allowed = from == player ? tuning.allow_player_alliances : tuning.allow_bot_alliances;
-        const bool accepted = allowed && roll01() < tuning.alliance_accept_chance;
+        const bool accepted = allowed && roll01(registry) < tuning.alliance_accept_chance;
 
         if (accepted) alliances.accept(to, from, now);
         else alliances.reject(to, from, now);
@@ -69,10 +69,10 @@ void tryBotAlliance(entt::registry& registry, entt::entity bot)
     if (!alliances.canRequest(bot, target, now)) return;
 
     // Probabilidad de iniciar la solicitud (depende de la dificultad)
-    if (roll01() > tuning.alliance_request_chance) return;
+    if (roll01(registry) > tuning.alliance_request_chance) return;
 
     // Espera de 0,75 a 2 s
-    const float respondDelay = 0.75f + roll01() * 1.25f;
+    const float respondDelay = 0.75f + roll01(registry) * 1.25f;
     alliances.sendRequest(bot, target, now, now + respondDelay);
 }
 
@@ -107,7 +107,7 @@ void tryBotDonation(entt::registry& registry, entt::entity bot)
 
     // Elige un porcentaje entre min y max para donar (en extremo 10-15 %)
     const float ratio = tuning.min_donation_ratio
-        + roll01() * (tuning.max_donation_ratio - tuning.min_donation_ratio);
+        + roll01(registry) * (tuning.max_donation_ratio - tuning.min_donation_ratio);
 
     std::size_t amount = static_cast<std::size_t>(static_cast<float>(available) * ratio);
     if (amount == 0) amount = 1;

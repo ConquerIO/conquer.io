@@ -2,6 +2,7 @@
 #include "ecs/components/game/Attack.hpp"
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
+#include "ecs/systems/game/Ownership.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "world/Map.hpp"
 
@@ -46,7 +47,6 @@ bool expand(entt::registry& registry, entt::entity owner)
     const int columns = static_cast<int>(map.getWidth());
     const int rows = static_cast<int>(map.getHeight());
 
-    Territory& ownerTerritory = registry.get<Territory>(owner);
     std::vector<territory::Cell> captured;
     std::vector<entt::entity> previousOwners;
     std::size_t spent = 0;
@@ -68,15 +68,7 @@ bool expand(entt::registry& registry, entt::entity owner)
             TerritoryCell& neighbor = map.getCell(nx, ny);
             if (!territory::isConquerable(neighbor, target)) continue;
 
-            const entt::entity previous = neighbor.owner;
-            previousOwners.push_back(previous);
-            if (previous != entt::null) {
-                Territory& lost = registry.get<Territory>(previous);
-                if (lost.cells > 0) --lost.cells;
-            }
-            neighbor.owner = owner;
-            ++ownerTerritory.cells;
-            changes.cells.push_back(static_cast<std::size_t>(ny) * columns + nx);
+            previousOwners.push_back(ownership::transferCell(registry, map, nx, ny, owner));
             captured.emplace_back(nx, ny);
             spent += resistance;
         }

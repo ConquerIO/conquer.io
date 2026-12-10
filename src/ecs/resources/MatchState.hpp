@@ -1,6 +1,7 @@
 #pragma once
 #include <entt/entt.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 // Recursos globales de la partida (viven en registry.ctx()).
@@ -26,6 +27,7 @@ struct MatchState {
     bool game_over = false;
     entt::entity winner = entt::null;
     entt::entity player = entt::null;
+    std::uint32_t seed = 0; // semilla del generador aleatorio de la partida
 };
 
 // Celdas del mapa modificadas desde el último render.

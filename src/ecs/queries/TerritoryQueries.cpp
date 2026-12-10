@@ -3,8 +3,8 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
+#include "ecs/resources/Random.hpp"
 #include <algorithm>
-#include <cstdlib>
 
 namespace territory {
 
@@ -97,7 +97,7 @@ bool hasNeutralFrontier(const Map& map, const std::vector<Cell>& frontier)
     return false;
 }
 
-entt::entity randomNeighbor(const entt::registry& registry, entt::entity owner, bool avoidAllies)
+entt::entity randomNeighbor(entt::registry& registry, entt::entity owner, bool avoidAllies)
 {
     const Map& map = registry.ctx().get<Map>();
     const AllianceManager& alliances = registry.ctx().get<AllianceManager>();
@@ -134,7 +134,7 @@ entt::entity randomNeighbor(const entt::registry& registry, entt::entity owner, 
     }
 
     if (neighbors.empty()) return entt::null;
-    return neighbors[std::rand() % neighbors.size()];
+    return neighbors[registry.ctx().get<Random>().index(neighbors.size())];
 }
 
 entt::entity findCoordinatedTarget(const entt::registry& registry, entt::entity owner)

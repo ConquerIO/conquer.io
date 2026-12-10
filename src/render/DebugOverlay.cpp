@@ -347,6 +347,7 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
 
     section("ESTADO");
     kv("Tiempo", formatClock(game.getTime()));
+    kv("Semilla", format("%u", game.registry().ctx().get<MatchState>().seed));
     kv("Fase", game.getPhase() == GamePhase::SPAWN ? "SPAWN" : "PLAYING");
     if (game.getPhase() == GamePhase::SPAWN)
     {

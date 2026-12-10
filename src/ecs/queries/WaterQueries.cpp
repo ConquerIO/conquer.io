@@ -1,5 +1,6 @@
 #include "ecs/queries/WaterQueries.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
+#include "ecs/components/game/Nation.hpp"
 #include <algorithm>
 
 using territory::NEIGHBOR_X;
@@ -7,33 +8,23 @@ using territory::NEIGHBOR_Y;
 
 namespace water {
 
-void collectWaterNeighbors(const Map& map, entt::entity entity, std::vector<WaterPathfinder::Cell>& out)
+void collectWaterNeighbors(const entt::registry& registry, entt::entity entity, std::vector<WaterPathfinder::Cell>& out)
 {
     out.clear();
-    if (entity == entt::null) return;
+    if (entity == entt::null || !registry.valid(entity)) return;
 
-    const int cols = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
+    const Coast* coast = registry.try_get<Coast>(entity);
+    if (coast == nullptr) return;
 
-    for (int y = 0; y < rows; ++y) {
-        for (int x = 0; x < cols; ++x) {
-            const TerritoryCell& cell = map.getCell(x, y);
-            if (cell.owner != entity) continue;
+    // Orden por índice de celda para que el resultado no dependa del hash
+    std::vector<int> indices;
+    indices.reserve(coast->water.size());
+    for (const auto& [index, count] : coast->water) indices.push_back(index);
+    std::sort(indices.begin(), indices.end());
 
-            for (int i = 0; i < 4; ++i) {
-                const int nx = x + NEIGHBOR_X[i];
-                const int ny = y + NEIGHBOR_Y[i];
-                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-
-                if (!map.getCell(nx, ny).isWater) continue;
-
-                const WaterPathfinder::Cell candidate{nx, ny};
-                if (std::find(out.begin(), out.end(), candidate) == out.end()) {
-                    out.push_back(candidate);
-                }
-            }
-        }
-    }
+    const int width = static_cast<int>(registry.ctx().get<Map>().getWidth());
+    out.reserve(indices.size());
+    for (int index : indices) out.emplace_back(index % width, index / width);
 }
 
 NeutralLandInfo analyzeNeutralLand(const Map& map, entt::entity owner, int startX, int startY)
@@ -103,41 +94,14 @@ NeutralLandInfo analyzeNeutralLand(const Map& map, entt::entity owner, int start
     return info;
 }
 
-bool touchesWater(const Map& map, entt::entity entity)
-{
-    if (entity == entt::null) return false;
-
-    const int cols = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
-
-    for (int y = 0; y < rows; ++y)
-    {
-        for (int x = 0; x < cols; ++x)
-        {
-            if (map.getCell(x, y).owner != entity) continue;
-
-            for (int i = 0; i < 4; ++i)
-            {
-                const int nx = x + NEIGHBOR_X[i];
-                const int ny = y + NEIGHBOR_Y[i];
-                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-
-                if (map.getCell(nx, ny).isWater) return true;
-            }
-        }
-    }
-
-    return false;
-}
-
 WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, entt::entity to)
 {
     const Map& map = registry.ctx().get<Map>();
     std::vector<WaterPathfinder::Cell> fromWater;
     std::vector<WaterPathfinder::Cell> toWater;
 
-    collectWaterNeighbors(map, from, fromWater);
-    collectWaterNeighbors(map, to, toWater);
+    collectWaterNeighbors(registry, from, fromWater);
+    collectWaterNeighbors(registry, to, toWater);
 
     return registry.ctx().get<WaterPathfinder>().findRouteFromAny(map, fromWater, toWater);
 }
@@ -158,7 +122,7 @@ bool canBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int y
     }
 
     std::vector<WaterPathfinder::Cell> fromWater;
-    collectWaterNeighbors(map, owner, fromWater);
+    collectWaterNeighbors(registry, owner, fromWater);
 
     return registry.ctx().get<WaterPathfinder>().findRouteFromAny(map, fromWater, info.waterCells).exists;
 }

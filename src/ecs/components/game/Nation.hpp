@@ -1,6 +1,8 @@
 #pragma once
 #include <raylib.h>
 #include <cstddef>
+#include <cstdint>
+#include <unordered_map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +31,13 @@ struct Territory {
 // Celdas propias que tocan tierra neutral o enemiga.
 struct Frontier {
     std::vector<std::pair<int, int>> cells;
+};
+
+// Celdas de agua vecinas del territorio (índice de celda -> nº de celdas propias
+// adyacentes). Se mantiene de forma incremental en ownership::transferCell para
+// no recorrer todo el mapa en cada consulta de barcos.
+struct Coast {
+    std::unordered_map<int, std::uint8_t> water;
 };
 
 // Etiqueta de la nación controlada por el jugador humano.

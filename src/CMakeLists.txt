@@ -16,6 +16,7 @@ set(CONQUER_SOURCES
     ecs/systems/game/DeathSystem.cpp
     ecs/systems/game/ExpansionSystem.cpp
     ecs/systems/game/NavalAssaultSystem.cpp
+    ecs/systems/game/Ownership.cpp
     ecs/systems/game/PlayerAttackSystem.cpp
     ecs/systems/game/SpawnSystem.cpp
     ecs/systems/game/TroopGrowthSystem.cpp

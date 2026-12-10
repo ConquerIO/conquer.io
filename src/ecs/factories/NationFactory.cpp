@@ -3,6 +3,7 @@
 #include "ecs/components/game/BotBrain.hpp"
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/resources/MatchState.hpp"
+#include "ecs/resources/Random.hpp"
 #include "ecs/systems/game/BotAISystem.hpp"
 
 namespace nation_factory {
@@ -17,6 +18,7 @@ entt::entity createNation(entt::registry& registry, std::string name, Color colo
     registry.emplace<Troops>(entity, troops);
     registry.emplace<Territory>(entity);
     registry.emplace<Frontier>(entity);
+    registry.emplace<Coast>(entity);
     registry.emplace<Attack>(entity);
     return entity;
 }
@@ -33,16 +35,17 @@ entt::entity createPlayer(entt::registry& registry, const std::string& name, Col
 
 entt::entity createBot(entt::registry& registry, std::size_t index, std::size_t troops, const BotTuning& tuning)
 {
-    std::string name = "bot_" + std::to_string(GetRandomValue(100, 999));
+    Random& random = registry.ctx().get<Random>();
+    std::string name = "bot_" + std::to_string(random.intRange(100, 999));
     const Color color = {
-        static_cast<unsigned char>(GetRandomValue(50, 230)),
-        static_cast<unsigned char>(GetRandomValue(50, 230)),
-        static_cast<unsigned char>(GetRandomValue(50, 230)),
+        static_cast<unsigned char>(random.intRange(50, 230)),
+        static_cast<unsigned char>(random.intRange(50, 230)),
+        static_cast<unsigned char>(random.intRange(50, 230)),
         255
     };
 
     const entt::entity bot = createNation(registry, std::move(name), color, index, troops);
-    bot_ai_system::resetBrain(registry.emplace<BotBrain>(bot), tuning);
+    bot_ai_system::resetBrain(registry.emplace<BotBrain>(bot), tuning, random);
     return bot;
 }
 

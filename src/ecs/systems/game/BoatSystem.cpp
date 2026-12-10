@@ -94,7 +94,7 @@ bool spawnBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int
     }
 
     std::vector<WaterPathfinder::Cell> fromWater;
-    water::collectWaterNeighbors(map, owner, fromWater);
+    water::collectWaterNeighbors(registry, owner, fromWater);
 
     const WaterPathfinder::Route route =
         registry.ctx().get<WaterPathfinder>().findRouteFromAny(map, fromWater, info.waterCells);

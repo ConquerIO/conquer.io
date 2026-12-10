@@ -1,4 +1,5 @@
 #include "world/Map.hpp"
+#include "ecs/resources/Random.hpp"
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -120,10 +121,10 @@ Map Map::fromPerlinImage(const Image& image, float threshold){
     return map;
 }
 
-Map Map::generateMap(int width, int height){
+Map Map::generateMap(int width, int height, Random& random){
 
-    int offsetX = std::rand() % 10000;
-    int offsetY = std::rand() % 10000;
+    const int offsetX = random.intRange(0, 9999);
+    const int offsetY = random.intRange(0, 9999);
 
     //escala menor los bloques de tierra son mas grande 
     float scale=2.5f;

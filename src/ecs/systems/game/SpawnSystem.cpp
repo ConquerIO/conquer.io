@@ -2,7 +2,9 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
+#include "ecs/systems/game/Ownership.hpp"
 #include "ecs/resources/MatchState.hpp"
+#include "ecs/resources/Random.hpp"
 #include "services/Logger.hpp"
 #include "world/Map.hpp"
 #include <cmath>
@@ -29,7 +31,6 @@ void spawnNation(entt::registry& registry, entt::entity entity, int x, int y)
 {
     Map& map = registry.ctx().get<Map>();
     MapChanges& changes = registry.ctx().get<MapChanges>();
-    Territory& territory = registry.get<Territory>(entity);
 
     for (int rowOffset = -1; rowOffset <= 1; ++rowOffset) {
         for (int columnOffset = -1; columnOffset <= 1; ++columnOffset) {
@@ -45,9 +46,7 @@ void spawnNation(entt::registry& registry, entt::entity entity, int x, int y)
             // Solo conquistamos si la celda es tierra y no tiene dueño
             TerritoryCell& cell = map.getCell(nx, ny);
             if (!cell.isWater && cell.owner == entt::null) {
-                cell.owner = entity;
-                ++territory.cells;
-                changes.cells.push_back(static_cast<std::size_t>(ny) * map.getWidth() + nx);
+                ownership::transferCell(registry, map, nx, ny, entity);
                 ++changes.version;
             }
         }
@@ -69,6 +68,7 @@ void placeBots(entt::registry& registry)
     constexpr int MAX_RADIUS_REDUCTIONS = 20;
 
     const Map& map = registry.ctx().get<Map>();
+    Random& random = registry.ctx().get<Random>();
     const std::vector<entt::entity> nations = nation::ordered(registry);
     const entt::entity player = nation::player(registry);
 
@@ -91,8 +91,8 @@ void placeBots(entt::registry& registry)
 
         while (!botPlaced) {
             for (int attempt = 0; attempt < 100; ++attempt) {
-                const int randomX = GetRandomValue(0, map.getWidth() - 1);
-                const int randomY = GetRandomValue(0, map.getHeight() - 1);
+                const int randomX = random.intRange(0, static_cast<int>(map.getWidth()) - 1);
+                const int randomY = random.intRange(0, static_cast<int>(map.getHeight()) - 1);
 
                 // Tiene que caer en tierra firme
                 if (map.getCell(randomX, randomY).isWater) continue;
@@ -136,7 +136,7 @@ void placePlayer(entt::registry& registry)
     if (playerIndex == -1) {
         // Si el jugador no ha elegido un lugar a tiempo, se coloca en una celda libre aleatoria
         do {
-            playerIndex = GetRandomValue(0, map.getCells().size() - 1);
+            playerIndex = registry.ctx().get<Random>().intRange(0, static_cast<int>(map.getCells().size()) - 1);
         } while (map.getCellFromIndex(playerIndex).isWater
                  || map.getCellFromIndex(playerIndex).owner != entt::null);
     }
