@@ -3,6 +3,8 @@
 #include "match/Match.hpp"
 #include "config/GameConfig.hpp"
 #include "render/DebugOverlay.hpp"
+#include "render/Hud.hpp"
+#include "render/MapRenderer.hpp"
 #include "ui/ContextMenu.hpp"
 #include "ui/UiLayout.hpp"
 #include "ui/UiTheme.hpp"
@@ -33,14 +35,11 @@ class MainGameState : public GameState
         Rectangle getAttackSliderBounds() const;
         std::pair<int, int> getCellCoordinates(Vector2 position) const;
         Camera2D buildMapCamera() const;
-        void renderMap();
 
         Match game;
         Camera2D map_camera{};
-        RenderTexture2D map_texture{};
-        bool map_texture_ready = false;
-        std::vector<std::size_t> changed_cells_buffer;
-        unsigned map_generation_seen = ~0u;
+        MapRenderer map_renderer;
+        Hud hud;
         float camera_zoom = 1.0f;
         Vector2 camera_pan{0.0f, 0.0f};
         bool dragging_camera = false;
@@ -93,6 +92,10 @@ class MainGameState : public GameState
         void renderQuitConfirm();
 
         void renderKeyHints();
+
+        // Suscriptores de los eventos de la partida
+        void onAllianceEvent(const AllianceEvent& event);
+        void onMatchEnded(const MatchEnded& event);
 
         //pausa de la partida (tecla P)
         bool show_pause = false;

@@ -1,6 +1,6 @@
 #pragma once
 #include "ecs/components/game/Attack.hpp"
-#include "ecs/resources/MatchState.hpp"
+#include "ecs/resources/Events.hpp"
 #include <entt/entt.hpp>
 
 // Acciones de combate compartidas por los sistemas y la interfaz.
@@ -18,6 +18,7 @@ bool consumeExpandTick(Attack& attack, float deltaTime, float interval);
 // Rompe la alianza entre atacante y víctima (si la hay) y avisa al jugador si está implicado.
 void breakAllianceOnAttack(entt::registry& registry, entt::entity attacker, entt::entity victim);
 
+// Encola un AllianceEvent sobre `other` para la interfaz.
 void pushAllianceEvent(entt::registry& registry, AllianceEvent::Type type, entt::entity other);
 
 } // namespace combat

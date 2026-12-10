@@ -5,6 +5,7 @@
 #include "ecs/components/game/Boat.hpp"
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/resources/AllianceManager.hpp"
+#include "ecs/resources/Events.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "world/Map.hpp"
 #include <raylib.h>
@@ -21,7 +22,6 @@
 */
 class Match {
 public:
-    using AllianceEvent = ::AllianceEvent;
     static constexpr float TICK_INTERVAL = ::TICK_INTERVAL;
 
     Match(std::string playerName, Color playerColor, const GameConfig& config);
@@ -38,8 +38,9 @@ public:
     bool spawnBoat(entt::entity owner, entt::entity destination, unsigned long troops);
     bool spawnBoatToNeutral(entt::entity owner, int x, int y, unsigned long troops);
 
-    // Para avisar al jugador de lo que ha pasado con sus alianzas.
-    void takeAllianceEvents(std::vector<AllianceEvent>& out);
+    // Eventos de la partida (AllianceEvent, NationEliminated, MatchEnded).
+    // Se entregan a los suscriptores al final de cada update().
+    entt::dispatcher& events();
     void takeChangedCells(std::vector<std::size_t>& out);
 
     // ---- Estado de la partida ----

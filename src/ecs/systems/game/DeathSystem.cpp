@@ -3,6 +3,7 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
+#include "ecs/resources/Events.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "ecs/systems/game/BoatSystem.hpp"
 #include "ecs/systems/game/CombatActions.hpp"
@@ -15,9 +16,10 @@ void update(entt::registry& registry)
     MatchState& state = registry.ctx().get<MatchState>();
     const entt::entity player = state.player;
 
-    if (nation::cellCount(registry, player) == 0) {
+    if (!state.game_over && nation::cellCount(registry, player) == 0) {
         Logger::info("El jugador tiene 0 píxeles, terminando partida...");
         state.game_over = true;
+        enqueueEvent(registry, MatchEnded{MatchEnded::Result::Defeat, entt::null});
     }
 
     for (entt::entity dead : nation::ordered(registry))
@@ -38,6 +40,7 @@ void update(entt::registry& registry)
         }
 
         boat_system::forgetNation(registry, dead);
+        enqueueEvent(registry, NationEliminated{dead, registry.get<NationInfo>(dead).name});
         registry.destroy(dead);
     }
 }

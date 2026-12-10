@@ -62,8 +62,7 @@ void breakAllianceOnAttack(entt::registry& registry, entt::entity attacker, entt
 void pushAllianceEvent(entt::registry& registry, AllianceEvent::Type type, entt::entity other)
 {
     if (!nation::alive(registry, other)) return;
-    registry.ctx().get<AllianceEventQueue>().events.push_back(
-        AllianceEvent{type, registry.get<NationInfo>(other).name});
+    enqueueEvent(registry, AllianceEvent{type, registry.get<NationInfo>(other).name});
 }
 
 } // namespace combat

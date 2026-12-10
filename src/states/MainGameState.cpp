@@ -20,9 +20,6 @@
 namespace
 {
 
-// Segundos en la pantalla de Game Over antes de aceptar teclas para volver al menú.
-constexpr float GAME_OVER_INPUT_DELAY = 1.0f;
-
 constexpr float CAMERA_ZOOM_STEP = 1.15f;
 constexpr float CAMERA_MIN_ZOOM = 0.5f;
 constexpr float CAMERA_MAX_ZOOM = 10.0f;
@@ -41,584 +38,34 @@ constexpr ControlHint PAUSE_CONTROLS[] = {
     {"F1",    "Panel de debug"},
     {"F2",    "Silenciar el audio"},
 };
-
-Color cellColor(const Match& game, const TerritoryCell& cell)
-{
-    if (cell.owner != entt::null) return game.info(cell.owner).color;
-    if (cell.owner == entt::null && cell.isWater) return Color{0,0,0,255};
-    return Color{55, 63, 73, 255};
-}
-
-void drawBoat(const Match& game, const Boat& boat, const Position& boatPosition)
-{
-    const Color tint = game.registry().valid(boat.owner) ? game.info(boat.owner).color : WHITE;
-    const Vector2 position = boatPosition.value;
-    constexpr float size = 1.4f;
-
-    Texture2D* texture = ResourceManager::getTexture(UiSprites::Ship);
-    if (texture != nullptr && texture->id != 0) {
-        DrawTexturePro(
-            *texture,
-            Rectangle{0.0f, 0.0f,
-                      static_cast<float>(texture->width),
-                      static_cast<float>(texture->height)},
-            Rectangle{position.x - size * 0.5f, position.y - size * 0.5f, size, size},
-            Vector2{0.0f, 0.0f},
-            0.0f,
-            tint);
-    }
-
-}
-
-void drawBoatTroops(const Boat& boat, const Position& boatPosition, const Camera2D& camera)
-{
-    constexpr float boatWorldSize = 1.4f;
-    const float boatScreenSize = boatWorldSize * camera.zoom;
-    const int fontSize = std::max(1, static_cast<int>(std::lround(boatScreenSize)));
-
-    const Vector2 screenPos = GetWorldToScreen2D(boatPosition.value, camera);
-    const int textX = static_cast<int>(screenPos.x + boatScreenSize * 0.5f);
-    const int textY = static_cast<int>(screenPos.y - boatScreenSize * 0.5f);
-
-    const char* label = TextFormat("%lu", boat.troops);
-    DrawText(label, textX + 1, textY + 1, fontSize, Fade(BLACK, 0.8f));
-    DrawText(label, textX, textY, fontSize, RAYWHITE);
-}
-
-//esto lo que hace es ver el color de fondo de cada jugador y dependiendo el contraste que genere pone el nombre en blanco o negro
-Color readableTextColor(Color background){
-    const int luminance =(299 * static_cast<int>(background.r)+ 587 * static_cast<int>(background.g) + 114 * static_cast<int>(background.b)) / 1000;
-    return luminance > 140 ? Color{20, 24, 30, 255} : RAYWHITE;
-}
-
-constexpr float LABEL_WIDTH_FILL = 0.70f;
-constexpr float LABEL_HEIGHT_FILL = 0.70f;
-//esta constante es para el nivel de grande
-constexpr float LABEL_SIZE_FACTOR = 0.75f;
-constexpr int LABEL_MIN_FONT = 8;
-constexpr int LABEL_MAX_FONT = 40;
-//constante para las trops, subirlo si las queremos mas pequeñas ese texto
-constexpr float LABEL_TROOPS_SCALE = 0.65f;
-constexpr float LABEL_LINE_GAP = 0.25f;
-
-//icono de alianza encima del nombre
-constexpr float ALLY_ICON_MIN_SIZE = 14.0f;
-constexpr float ALLY_ICON_MAX_SIZE = 40.0f;
-constexpr float ALLY_ICON_FONT_SCALE = 0.9f;
-constexpr float ALLY_ICON_GAP = 2.0f;
-
-//esto lo que hace es la etiqueta de la tropas y nombres para mostrarla
-struct TerritoryLabel{
-    entt::entity owner = entt::null;
-    Color color{};
-    std::string name;
-    std::string troops;
-    Rectangle rect{};
-    Rectangle iconRect{};
-    std::size_t cells = 0; 
-    int nameFontSize = 0;
-    int troopsFontSize = 0;
-    bool visible = false;
-    bool allied = false;
-    bool leader = false;
-};
-
-//aqui estan los datos de un territorio
-struct TerritoryStats{
-    int minColumn = std::numeric_limits<int>::max();
-    int maxColumn = std::numeric_limits<int>::min();
-    int minRow = std::numeric_limits<int>::max();
-    int maxRow = std::numeric_limits<int>::min();
-    double columnSum = 0.0;
-    double rowSum = 0.0;
-    std::size_t cells = 0;
-};
-
-void clampToBounds(Rectangle& rect, const Rectangle& bounds){
-    //evita que el rectangulo salga del limite de ancho por la izquierda y por la derecha de ancho
-    if (rect.width <= bounds.width){
-        rect.x = std::min(std::max(rect.x, bounds.x),bounds.x + bounds.width - rect.width);
-    }
-
-    //igual para la altura
-    if (rect.height <= bounds.height){
-        rect.y = std::min(std::max(rect.y, bounds.y),bounds.y + bounds.height - rect.height);
-    }
-}
-
-bool findOwnedCellNear(const Map& map, entt::entity owner,int startColumn, int startRow, int& outColumn, int& outRow){
-    const int columns = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
-    const int maxRadius = std::max(columns, rows);
-
-    for (int radius = 0; radius <= maxRadius; ++radius)
-    {
-        for (int deltaRow = -radius; deltaRow <= radius; ++deltaRow)
-        {
-            for (int deltaColumn = -radius; deltaColumn <= radius; ++deltaColumn)
-            {
-                if (std::abs(deltaColumn) != radius && std::abs(deltaRow) != radius){
-                    continue;
-                }
-                const int column = startColumn + deltaColumn;
-                const int row = startRow + deltaRow;
-                if (column < 0 || row < 0 || column >= columns || row >= rows) {
-                    continue;
-                }
-
-                if (map.getCell(column, row).owner != owner) {
-                    continue;
-                }
-
-                outColumn = column;
-                outRow = row;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-std::unordered_map<entt::entity, TerritoryStats> collectTerritoryStats(
-    const Map& map, const std::vector<entt::entity>& entities){
-    std::unordered_map<entt::entity, TerritoryStats> stats;
-    stats.reserve(entities.size());
-
-    for (std::size_t row = 0; row < map.getHeight(); ++row){
-        for (std::size_t column = 0; column < map.getWidth(); ++column){
-            entt::entity owner = map.getCell(column, row).owner;
-            if (owner == entt::null) {
-                continue;
-            }
-
-            //saca las coordenadas para calcular el centroide
-            TerritoryStats& s = stats[owner];
-            s.minColumn = std::min(s.minColumn, static_cast<int>(column));
-            s.maxColumn = std::max(s.maxColumn, static_cast<int>(column));
-            s.minRow = std::min(s.minRow, static_cast<int>(row));
-            s.maxRow = std::max(s.maxRow, static_cast<int>(row));
-            s.columnSum += static_cast<double>(column);
-            s.rowSum += static_cast<double>(row);
-            ++s.cells;
-        }
-    }
-    return stats;
-}
-
-
-constexpr double STATS_REFRESH = 0.1;
-
-struct StatsCache{
-    std::unordered_map<entt::entity, TerritoryStats> stats;
-    unsigned generation = ~0u;
-    unsigned version = ~0u;
-    double time = 0.0;
-};
-
-//esta lo que haces es ir calculando el tamaño del territiorio para ajustar el texto cada vez que se aumenta o disminuye el territorio
-TerritoryLabel buildLabel(const Match& game, const Map& map, entt::entity owner, const TerritoryStats& stats, const Camera2D& camera, bool isAlly, bool isLeader){
-    TerritoryLabel label;
-    label.owner = owner;
-    label.color = game.info(owner).color;
-    label.cells = stats.cells;
-    label.allied = isAlly;
-    label.leader=isLeader;
-
-    //no se muestra si no tenemos un territorio
-    if (stats.cells == 0) {
-        return label;
-    }
-
-    //se calcula el centroide
-    const int centroidColumn =static_cast<int>(std::lround(stats.columnSum / static_cast<double>(stats.cells)));
-    const int centroidRow =static_cast<int>(std::lround(stats.rowSum / static_cast<double>(stats.cells)));
-    int anchorColumn = centroidColumn;
-    int anchorRow = centroidRow;
-
-    //si no es del owner se busca la mas proxima
-    if (map.getCell(static_cast<std::size_t>(anchorColumn), static_cast<std::size_t>(anchorRow)).owner != owner){
-        findOwnedCellNear(map, owner, centroidColumn, centroidRow, anchorColumn, anchorRow);
-    }
-    const Vector2 boxTopLeft = GetWorldToScreen2D(
-        Vector2{static_cast<float>(stats.minColumn), static_cast<float>(stats.minRow)}, camera);
-    const Vector2 boxBottomRight = GetWorldToScreen2D(
-        Vector2{static_cast<float>(stats.maxColumn + 1), static_cast<float>(stats.maxRow + 1)}, camera);
-
-    //este es el rectangulo donde se muestran el nombre y las tropas
-    const Rectangle box{
-        boxTopLeft.x,
-        boxTopLeft.y,
-        boxBottomRight.x - boxTopLeft.x,
-        boxBottomRight.y - boxTopLeft.y
-    };
-
-    label.name = game.info(owner).name;
-    label.troops = TextFormat("%d", static_cast<int>(game.troops(owner)));
-
-    //calcula el tamaño del nombre
-    const int referenceSize = 100;
-    const int nameWidthRef = MeasureText(label.name.c_str(), referenceSize);
-    int nameFontSize = nameWidthRef <= 0 ? referenceSize : static_cast<int>(referenceSize * (box.width * LABEL_WIDTH_FILL) / static_cast<float>(nameWidthRef));
-    nameFontSize = std::min(static_cast<int>(nameFontSize * LABEL_SIZE_FACTOR), LABEL_MAX_FONT);
-
-    //lo mismo con las tropas
-    float gap = nameFontSize * LABEL_LINE_GAP;
-    int troopsFontSize = static_cast<int>(nameFontSize * LABEL_TROOPS_SCALE);
-
-    const int iconCount = (isAlly ? 1 : 0) + (isLeader ? 1 : 0);
-    const float iconGap = iconCount > 0 ? ALLY_ICON_GAP : 0.0f;
-    float iconSize = iconCount > 0? std::clamp(static_cast<float>(nameFontSize) * ALLY_ICON_FONT_SCALE,ALLY_ICON_MIN_SIZE,ALLY_ICON_MAX_SIZE): 0.0f;
-    float iconHeight = iconSize;
-    float iconWidth = iconCount > 0? iconCount * iconSize + (iconCount - 1) * ALLY_ICON_GAP: 0.0f;
-
-    float textHeight = static_cast<float>(nameFontSize + troopsFontSize) + gap;
-    float blockHeight = textHeight + iconHeight + iconGap;
-
-    //si es mas alto que el bloque donde se mete, se reduce 
-    const float maxBlockHeight = box.height * LABEL_HEIGHT_FILL;
-    const float maxTextHeight = std::max(0.0f, maxBlockHeight - iconHeight - iconGap);
-
-    if (textHeight > maxTextHeight && textHeight > 0.0f){
-        const float scale = maxTextHeight / textHeight;
-        nameFontSize = static_cast<int>(nameFontSize * scale);
-        troopsFontSize = static_cast<int>(nameFontSize * LABEL_TROOPS_SCALE);
-        gap = nameFontSize * LABEL_LINE_GAP;
-        textHeight = static_cast<float>(nameFontSize + troopsFontSize) + gap;
-        iconSize = iconCount > 0? std::clamp(static_cast<float>(nameFontSize) * ALLY_ICON_FONT_SCALE,ALLY_ICON_MIN_SIZE,ALLY_ICON_MAX_SIZE): 0.0f;
-        iconHeight = iconSize;
-        iconWidth = iconCount > 0? iconCount * iconSize + (iconCount - 1) * ALLY_ICON_GAP: 0.0f;
-        blockHeight = textHeight + iconHeight + iconGap;
-    }
-
-    //si es muy pequeño no se muestra
-    if (nameFontSize < LABEL_MIN_FONT) {
-        return label;
-    }
-
-    const int textWidth =std::max(MeasureText(label.name.c_str(), nameFontSize),MeasureText(label.troops.c_str(), troopsFontSize));
-    const float labelWidth = std::max(static_cast<float>(textWidth), iconWidth);
-
-    const Vector2 anchor = GetWorldToScreen2D(
-        Vector2{static_cast<float>(anchorColumn) + 0.5f, static_cast<float>(anchorRow) + 0.5f}, camera);
-    const float anchorX = anchor.x;
-    const float anchorY = anchor.y;
-
-    //lo centra y lo marca visible
-    label.nameFontSize = nameFontSize;
-    label.troopsFontSize = troopsFontSize;
-    label.rect = Rectangle{
-        anchorX - labelWidth / 2.0f,
-        anchorY - blockHeight / 2.0f,
-        labelWidth,
-        blockHeight
-    };
-
-    if (iconCount > 0) {
-        label.iconRect = Rectangle{
-            label.rect.x + (label.rect.width - iconWidth) / 2.0f,
-            label.rect.y,
-            iconWidth,
-            iconHeight
-        };
-    }
-
-    label.visible = true;
-    return label;
-}
-
-//para cargar los sprites
-bool drawSpriteInRect(const char* key, Rectangle dest, Color tint){
-    Texture2D* texture = ResourceManager::getTexture(key);
-    if (texture == nullptr || texture->id == 0) {
-        return false;
-    }
-
-    DrawTexturePro(
-        *texture,
-        Rectangle{0.0f, 0.0f,
-                  static_cast<float>(texture->width),
-                  static_cast<float>(texture->height)},
-        dest,
-        Vector2{0.0f, 0.0f},
-        0.0f,
-        tint);
-
-    return true;
-}
-
-//dibuja la etiqueta en pantalla
-void drawTerritoryLabel(const TerritoryLabel& label){
-    if (!label.visible) {
-        return;
-    }
-
-    const Color color = readableTextColor(label.color);
-    const float gap = label.nameFontSize * LABEL_LINE_GAP;
-    const float nameWidth = MeasureText(label.name.c_str(), label.nameFontSize);
-    const float troopsWidth = MeasureText(label.troops.c_str(), label.troopsFontSize);
-    const float iconSize = label.iconRect.height;
-
-    float textTop = label.rect.y;
-
-    if (label.leader || label.allied){
-        float iconX =label.rect.x +(label.rect.width - label.iconRect.width) / 2.0f;
-
-        const float iconY = label.rect.y;
-
-        if (label.leader){
-            drawSpriteInRect(
-                UiSprites::Crown,
-                Rectangle{iconX, iconY, iconSize, iconSize},
-                WHITE);
-
-            iconX += iconSize + ALLY_ICON_GAP;
-        }
-        
-        if (label.allied){
-            drawSpriteInRect(
-                UiSprites::HandshakeSmall,
-                Rectangle{iconX, iconY, iconSize, iconSize},
-                WHITE);
-        }
-
-        textTop += label.iconRect.height + ALLY_ICON_GAP;
-    }
-    DrawText(label.name.c_str(),static_cast<int>(label.rect.x + (label.rect.width - nameWidth) / 2.0f),static_cast<int>(textTop),label.nameFontSize, color);
-    DrawText(label.troops.c_str(),static_cast<int>(label.rect.x + (label.rect.width - troopsWidth) / 2.0f),static_cast<int>(textTop + label.nameFontSize + gap),label.troopsFontSize, color);
-}
-
-//clasificacion (por pixeles conquistados)
-void drawLeaderboard(const Match& game, const std::vector<entt::entity>& entities,entt::entity player,int screenWidth){
-    
-    (void)screenWidth;
-
-    if (entities.empty()) {
-        return;
-    }
-
-    constexpr float panelX = 24.0f;
-    constexpr float panelY = 120.0f;
-    constexpr float panelW = 300.0f;
-    constexpr float rowH = 24.0f;
-    constexpr float headerH = 24.0f;
-    constexpr float padding = 8.0f;
-    constexpr std::size_t maxRows = 5;
-    std::vector<entt::entity> ranking = entities;
-
-    //se ordena por esas celdas 
-    std::sort(ranking.begin(), ranking.end(),[&game](entt::entity a, entt::entity b){
-        if (game.cellCount(a) != game.cellCount(b))
-            return game.cellCount(a) > game.cellCount(b);
-
-        return game.info(a).name < game.info(b).name;
-    });
-
-    std::vector<entt::entity> rows;
-    rows.reserve(maxRows + 1);
-
-    for (std::size_t i = 0; i < ranking.size() && i < maxRows; ++i){
-        rows.push_back(ranking[i]);
-    }
-
-    const auto playerIt = std::find(ranking.begin(), ranking.end(), player);
-    const std::size_t playerRank =playerIt == ranking.end()? ranking.size() + 1: static_cast<std::size_t>(std::distance(ranking.begin(), playerIt)) + 1;
-
-    //se muestra el jugador aunque no este en ese top 5
-    if (playerIt != ranking.end() && playerRank > rows.size()){
-        rows.push_back(player);
-    }
-
-    const float panelH =padding * 2.0f + headerH + rows.size() * rowH;
-    DrawRectangleRounded(Rectangle{panelX + 2.0f, panelY + 2.0f, panelW, panelH},0.06f, 8, Fade(BLACK, 0.35f));
-    DrawRectangleRounded(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{24, 29, 36, 235});
-    DrawRectangleRoundedLines(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{70, 90, 105, 255});
-    DrawText("CLASIFICACION",static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
-
-    const char* pointsHeader = "PUNTOS";
-    DrawText(pointsHeader,static_cast<int>(panelX + panelW - 10.0f- MeasureText(pointsHeader, 12)),static_cast<int>(panelY + 8.0f),12, GRAY);
-
-    float rowY = panelY + padding + headerH;
-
-    for (entt::entity entity : rows){
-        const auto it = std::find(ranking.begin(), ranking.end(), entity);
-        const int rank =static_cast<int>(std::distance(ranking.begin(), it)) + 1;
-        const bool isFirst = rank == 1;
-        const bool isPlayer = entity == player;
-
-        Color rowColor = Color{30, 36, 45, 235};
-
-        if (isFirst && isPlayer){
-            rowColor = Color{32, 100, 55, 240};
-        }
-        else if (isFirst){
-            rowColor = Color{170, 140, 45, 240};
-        }
-        else if (isPlayer){
-            rowColor = Color{32, 100, 55, 240};
-        }
-
-        const Rectangle row{
-            panelX + padding,
-            rowY,
-            panelW - padding * 2.0f,
-            rowH - 2.0f
-        };
-
-        DrawRectangleRounded(row, 0.15f, 4, rowColor);
-
-        if (isPlayer){
-            DrawRectangleLinesEx(row, 1.0f,isFirst ? Color{255, 215, 0, 255}: Color{90, 220, 130, 255});
-        }
-
-        const Color textColor = readableTextColor(rowColor);
-        DrawText(TextFormat("%d", rank),static_cast<int>(row.x + 4.0f),static_cast<int>(row.y + 4.0f),14, textColor);
-        DrawRectangle(static_cast<int>(row.x + 26.0f),static_cast<int>(row.y + 7.0f),10, 10, game.info(entity).color);
-
-        float nameX = row.x + 42.0f;
-
-        if (isFirst){
-            drawSpriteInRect(UiSprites::Crown,Rectangle{nameX, row.y + 3.0f, 18.0f, 18.0f},WHITE);
-            nameX += 23.0f;
-        }
-
-        DrawText(game.info(entity).name.c_str(),static_cast<int>(nameX),static_cast<int>(row.y + 4.0f),15, textColor);
-        const char* points = TextFormat("%zu", game.cellCount(entity));
-        DrawText(points,static_cast<int>(row.x + row.width - 4.0f- MeasureText(points, 14)),static_cast<int>(row.y + 4.0f),14, textColor);
-        rowY += rowH;
-    }
-}
-
-//para las estadisticas de arriba derecha
-void drawMatchStats(std::size_t humans,std::size_t bots,float playerTerritoryPercent,float interest,int screenWidth){
-    constexpr float panelW = 270.0f;
-    constexpr float panelH = 128.0f;
-    constexpr float margin = 24.0f;
-    const float panelX =static_cast<float>(screenWidth) - panelW - margin;
-    constexpr float panelY = 120.0f;
-
-    DrawRectangleRounded(Rectangle{panelX + 2.0f, panelY + 2.0f, panelW, panelH},0.06f, 8, Fade(BLACK, 0.35f));
-    DrawRectangleRounded(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{24, 29, 36, 235});
-    DrawRectangleRoundedLines(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{70, 90, 105, 255});
-    DrawText("ESTADISTICAS",static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
-
-    const char* labels[4] = {
-        "Humanos",
-        "Bots",
-        "Territorio",
-        "Interes"
-    };
-
-    const std::string values[4] = {
-        TextFormat("%d", static_cast<int>(humans)),
-        TextFormat("%d", static_cast<int>(bots)),
-        TextFormat("%.1f %%", playerTerritoryPercent),
-        TextFormat("%.1f %%/s", interest)
-    };
-
-    float rowY = panelY + 34.0f;
-
-    for (int i = 0; i < 4; ++i){
-        DrawText(labels[i],static_cast<int>(panelX + 10.0f),static_cast<int>(rowY),14, LIGHTGRAY);
-        DrawText(values[i].c_str(),static_cast<int>(panelX + panelW - 10.0f- MeasureText(values[i].c_str(), 14)),static_cast<int>(rowY),14, RAYWHITE);
-        rowY += 22.0f;
-    }
-}
-
-//esta resuelve el solape entre varios territorios
-void separateLabels(std::vector<TerritoryLabel>& labels, const Rectangle& mapBounds){
-    for (std::size_t i = 0; i < labels.size(); ++i){
-        if (!labels[i].visible) {
-            continue;
-        }
-        for (std::size_t j = i + 1; j < labels.size(); ++j){
-            if (!labels[j].visible) {
-                continue;
-            }
-
-            TerritoryLabel& a = labels[i];
-            TerritoryLabel& b = labels[j];
-            if (!CheckCollisionRecs(a.rect, b.rect)) {
-                continue;
-            }
-
-            const Rectangle& ra = a.rect;
-            const Rectangle& rb = b.rect;
-            const float overlapX =std::min(ra.x + ra.width, rb.x + rb.width) - std::max(ra.x, rb.x);
-            const float overlapY =std::min(ra.y + ra.height, rb.y + rb.height) - std::max(ra.y, rb.y);
-
-            //si el solape horizaontal el menor lo mueve a la dir opuesta 1 pixel 
-            if (overlapX < overlapY){
-                const float shift = overlapX / 2.0f + 1.0f;
-                const float direction =(ra.x + ra.width / 2.0f <= rb.x + rb.width / 2.0f) ? -1.0f : 1.0f;
-                a.rect.x += direction * shift;
-                b.rect.x -= direction * shift;
-            }
-            //si el vertical es menor lo hace con este 
-            else{
-                const float shift = overlapY / 2.0f + 1.0f;
-                const float direction =(ra.y + ra.height / 2.0f <= rb.y + rb.height / 2.0f) ? -1.0f : 1.0f;
-                a.rect.y += direction * shift;
-                b.rect.y -= direction * shift;
-            }
-
-            clampToBounds(a.rect, mapBounds);
-            clampToBounds(b.rect, mapBounds);
-        }
-    }
-
-    //si sigue con solapes se oculta la de menor tamaño
-    for (std::size_t i = 0; i < labels.size(); ++i){
-        if (!labels[i].visible) {
-            continue;
-        }
-        for (std::size_t j = i + 1; j < labels.size(); ++j){
-            if (!labels[j].visible) {
-                continue;
-            }
-            if (!CheckCollisionRecs(labels[i].rect, labels[j].rect)) {
-                continue;
-            }
-            if (labels[i].cells >= labels[j].cells) {
-                labels[j].visible = false;
-            }
-            else {
-                labels[i].visible = false;
-                break;
-            }
-        }
-    }
-}
 }
 
 MainGameState::MainGameState(std::string playerName, Color playerColor, const GameConfig &config)
     : game(std::move(playerName), playerColor, config), config(config)
 {
+    // Suscripción a los eventos de la partida (se entregan al final de Match::update)
+    entt::dispatcher& events = game.events();
+    events.sink<AllianceEvent>().connect<&MainGameState::onAllianceEvent>(*this);
+    events.sink<MatchEnded>().connect<&MainGameState::onMatchEnded>(*this);
+    events.sink<NationEliminated>().connect<&DebugOverlay::onNationEliminated>(debug_overlay);
 }
 
 MainGameState::~MainGameState()
 {
-    if (map_texture_ready && IsWindowReady())
-    {
-        UnloadRenderTexture(map_texture);
-    }
 }
 
 void MainGameState::init()
 {
     game.reset();
     UiSprites::load();
-    if (map_texture_ready && IsWindowReady())
-    {
-        UnloadRenderTexture(map_texture);
-    }
-    map_texture_ready = false;
-    changed_cells_buffer.clear();
+    map_renderer.reset();
     camera_zoom = 1.0f;
     camera_pan = Vector2{0.0f, 0.0f};
     dragging_camera = false;
     camera_drag_distance = 0.0f;
     context_menu.close();
     end_sound_played = false;
+    debug_overlay.resetMatchStats();
     AudioManager::play(Sfx::GameStart);
 }
 
@@ -1372,7 +819,7 @@ void MainGameState::renderZoomButtons(){
             iconSize
         };
 
-        drawSpriteInRect(sprite, icon, WHITE);
+        UiSprites::drawInRect(sprite, icon, WHITE);
     };
 
     drawButton(zoom_minus_rect, UiSprites::ZoomOut);
@@ -1552,42 +999,39 @@ void MainGameState::update(float deltaTime)
 {
     if (show_quit_confirm || show_pause) return;
 
+    // Los eventos de la partida llegan durante update() a onAllianceEvent/onMatchEnded.
     game.update(deltaTime);
     if (game.isOver()) game_over_timer += deltaTime;
-
-    //avisosde alianza que se generan en el main
-    std::vector<Match::AllianceEvent> events;
-    game.takeAllianceEvents(events);
-
-    for (const Match::AllianceEvent& event : events){
-        switch (event.type){
-            case Match::AllianceEvent::Type::Accepted:
-                showAllianceToast(event.otherName + " ha aceptado la alianza");
-                break;
-            case Match::AllianceEvent::Type::Rejected:
-                showAllianceToast(event.otherName + " ha rechazado la alianza");
-                break;
-            case Match::AllianceEvent::Type::Broken:
-                showAllianceToast("Alianza rota con " + event.otherName);
-                break;
-        }
-    }
 
     if (alliance_toast_timer > 0.0f)
     {
         alliance_toast_timer = std::max(0.0f, alliance_toast_timer - deltaTime);
     }
+}
 
-    //el sonido de fin de partida suena una sola vez al aparecer la pantalla
-    if (!end_sound_played) {
-        if (game.isOver()) {
-            AudioManager::play(Sfx::GameOver);
-            end_sound_played = true;
-        } else if (game.getWinner() != entt::null) {
-            AudioManager::play(Sfx::Winner);
-            end_sound_played = true;
-        }
+// Avisos de alianza que afectan al jugador.
+void MainGameState::onAllianceEvent(const AllianceEvent& event)
+{
+    switch (event.type){
+        case AllianceEvent::Type::Accepted:
+            showAllianceToast(event.otherName + " ha aceptado la alianza");
+            break;
+        case AllianceEvent::Type::Rejected:
+            showAllianceToast(event.otherName + " ha rechazado la alianza");
+            break;
+        case AllianceEvent::Type::Broken:
+            showAllianceToast("Alianza rota con " + event.otherName);
+            break;
     }
+}
+
+// El sonido de fin de partida suena una sola vez al aparecer la pantalla.
+void MainGameState::onMatchEnded(const MatchEnded& event)
+{
+    if (end_sound_played) return;
+
+    AudioManager::play(event.result == MatchEnded::Result::Defeat ? Sfx::GameOver : Sfx::Winner);
+    end_sound_played = true;
 }
 
 void MainGameState::render()
@@ -1599,182 +1043,22 @@ void MainGameState::render()
     const int screenHeight = GetScreenHeight();
     const Map& map = game.getMap();
     entt::entity player = game.getPlayer();
-    //entt::entity bot = (entt::entity )game.getNations()[1];
     const bool gameOver = game.isOver();
     const auto winner = game.getWinner();
-    renderMap();
-
-    {
-        const std::vector<entt::entity> entities = game.getNations();
-        // Las estadísticas (centroide/tamaño de etiqueta) solo se recalculan si el
-        // mapa ha cambiado y como mucho cada STATS_REFRESH segundos.
-        static StatsCache cache;
-        const double now = GetTime();
-        if (cache.generation != game.getMapGeneration()
-            || (cache.version != game.getMapVersion() && now - cache.time >= STATS_REFRESH))
-        {
-            cache.stats = collectTerritoryStats(map, entities);
-            cache.generation = game.getMapGeneration();
-            cache.version = game.getMapVersion();
-            cache.time = now;
-        }
-        const std::unordered_map<entt::entity, TerritoryStats>& stats = cache.stats;
-
-        entt::entity leader = entt::null;
-        if (!entities.empty()){
-            leader = *std::max_element(
-                entities.begin(),
-                entities.end(),
-                [this](entt::entity a, entt::entity b)
-                {
-                    if (game.cellCount(a) != game.cellCount(b)){
-                        return game.cellCount(a) < game.cellCount(b);
-                    }
-
-                    return game.info(a).name > game.info(b).name;
-                });
-        }
-
-        std::vector<TerritoryLabel> labels;
-        labels.reserve(entities.size());
-        const TerritoryStats empty;
-        for (entt::entity entity : entities){
-            const auto it = stats.find(entity);
-            const bool isAlly = game.getAlliances().areAllied(player, entity);
-            const bool isLeader =leader != entt::null && entity == leader && game.cellCount(entity) > 0;
-            labels.push_back(buildLabel(game, 
-                map,
-                entity,
-                it != stats.end() ? it->second : empty,
-                map_camera,
-                isAlly,
-                isLeader
-            ));
-        }
-
-        // Solo se muestran las etiquetas que caen dentro de la pantalla.
-        const Rectangle screenBounds{
-            0.0f, 0.0f,
-            static_cast<float>(screenWidth),
-            static_cast<float>(screenHeight)
-        };
-        for (TerritoryLabel& label : labels)
-        {
-            if (label.visible && !CheckCollisionRecs(label.rect, screenBounds))
-            {
-                label.visible = false;
-            }
-        }
-
-        separateLabels(labels, screenBounds);
-        for (const TerritoryLabel& label : labels)
-        {
-            drawTerritoryLabel(label);
-        }
-    }
-
+    map_camera = buildMapCamera();
+    map_renderer.draw(game, map_camera);
+    hud.drawTerritoryLabels(game, map_camera, screenWidth, screenHeight);
     if (game.getPhase() == GamePhase::SPAWN) {
-        int previewIdx = game.getSpawnPreview();
-        if (previewIdx >= 0) {
-            int cx = previewIdx % map.getWidth();
-            int cy = previewIdx / map.getWidth();
-
-            Color previewColor = game.info(player).color;
-            previewColor.a = 150;
-
-            BeginMode2D(map_camera);
-            for (int dy = -1; dy <= 1; ++dy) {
-                for (int dx = -1; dx <= 1; ++dx) {
-                    unsigned long px = cx + dx;
-                    unsigned long py = cy + dy;
-                    if (px >= 0 && px < map.getWidth() && py >= 0 && py < map.getHeight()) {
-                        const TerritoryCell& cell = map.getCell(px, py);
-
-                        if (!cell.isWater && cell.owner == entt::null) {
-                            const Rectangle cellBounds{
-                                static_cast<float>(px),
-                                static_cast<float>(py),
-                                1.0f,
-                                1.0f
-                            };
-                            DrawRectangleRec(cellBounds, previewColor);
-                        }
-                    }
-                }
-            }
-            EndMode2D();
-        }
+        map_renderer.drawSpawnPreview(game, map_camera);
     }
 
     // El HUD se dibuja después del mapa para quedar siempre por encima de la cámara.
-    DrawRectangle(0, 0, screenWidth, 108, Color{31, 38, 47, 255});
-    if (game.getPhase() == GamePhase::SPAWN) {
-        float timer = game.getSpawnTimer();
-
-        const char* title = "ELIGE TU PUNTO DE PARTIDA";
-        DrawText(title, (screenWidth - MeasureText(title, 30)) / 2, 20, 30, RAYWHITE);
-        if (timer>=11.0f){
-        } else{
-            int timeLeft = static_cast<int>(timer);
-            std::string clock = TextFormat("El juego comienza en: %d s", timeLeft);
-            DrawText(clock.c_str(), (screenWidth - MeasureText(clock.c_str(), 24)) / 2, 60, 24, LIGHTGRAY);
-        }
-    } else{
-        const char* title = "CONQUISTA EL MAPA";
-        DrawText(title, (screenWidth - MeasureText(title, 30)) / 2, 10, 30, RAYWHITE);
-        const int totalSeconds = static_cast<int>(game.getTime());
-        const std::string clock = TextFormat("%02d:%02d", totalSeconds / 60, totalSeconds % 60);
-        DrawText(clock.c_str(), (screenWidth - MeasureText(clock.c_str(), 24)) / 2, 55, 24, LIGHTGRAY);
-    }
-
+    hud.drawTopBar(game, screenWidth);
     if (game.getPhase() == GamePhase::PLAYING) {
-        const std::vector<entt::entity> entities = game.getNations();
-        const std::size_t bots =entities.empty() ? 0 : entities.size() - 1;
-        const std::size_t humans = entities.size() - bots;
-        const std::size_t landCells = game.getLandCellCount();
-        const float playerPercent =landCells == 0? 0.0f: 100.0f * static_cast<float>(game.cellCount(player))/ static_cast<float>(landCells);
-        const float interest = game.getInterest(player) * 100.0f;
-        drawLeaderboard(game, entities, player, screenWidth);
-        drawMatchStats(humans, bots, playerPercent, interest, screenWidth);
-
-        const Rectangle slider = getAttackSliderBounds();
-        const float sliderRatio = static_cast<float>(attack_percent) / 100.0f;
-        const Color playerColor = game.info(player).color;
-
-        DrawRectangleRounded(slider, 0.5f, 8, Color{24, 29, 36, 255});
-        if (sliderRatio > 0.0f)
-        {
-            Rectangle fill = slider;
-            fill.width = slider.width * sliderRatio;
-            DrawRectangleRounded(fill, 0.5f, 8, playerColor);
-        }
-
-        const float knobX = slider.x + slider.width * sliderRatio;
-        DrawCircle(static_cast<int>(knobX),
-                static_cast<int>(slider.y + slider.height / 2.0f),
-                slider.height * 0.62f, RAYWHITE);
-
-        const std::size_t attackTroops = static_cast<std::size_t>(
-            static_cast<float>(game.troops(player)) * sliderRatio);
-        const char* sliderLabel = TextFormat("%d%% (%d)", attack_percent,
-                                            static_cast<int>(attackTroops));
-
-        const int labelFontSize = 20;
-        const int labelWidth = MeasureText(sliderLabel, labelFontSize);
-        const int playerLuminance =
-            (299 * static_cast<int>(playerColor.r)
-            + 587 * static_cast<int>(playerColor.g)
-            + 114 * static_cast<int>(playerColor.b)) / 1000;
-        const Color labelColor =
-            (sliderRatio >= 0.5f && playerLuminance > 140) ? Color{20, 24, 30, 255}
-                                                        : RAYWHITE;
-        DrawText(sliderLabel,
-                static_cast<int>(slider.x + (slider.width - labelWidth) / 2.0f),
-                static_cast<int>(slider.y + (slider.height - labelFontSize) / 2.0f),
-                labelFontSize, labelColor);
+        hud.drawPlayingPanels(game, screenWidth);
+        hud.drawAttackSlider(game, getAttackSliderBounds(), attack_percent);
     }
 
-   
     if (game.getPhase() == GamePhase::PLAYING && !gameOver && winner == entt::null && context_menu.isOpen()){
         const int index = context_menu.getCellIndex();
         const int width = static_cast<int>(map.getWidth());
@@ -1822,36 +1106,7 @@ void MainGameState::render()
     }
     renderAllianceToast();
 
-    if (gameOver)
-    {
-        DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.75f));
-
-        const char* title = "GAME OVER";
-        const int titleSize = 96;
-        DrawText(title, (screenWidth - MeasureText(title, titleSize)) / 2,
-                 screenHeight / 2 - 120, titleSize, Color{235, 65, 75, 255});
-
-        const int seconds = static_cast<int>(game.getTime());
-        const char* survived = TextFormat("Has sobrevivido %02d:%02d",
-                                          seconds / 60, seconds % 60);
-        DrawText(survived, (screenWidth - MeasureText(survived, 30)) / 2,
-                 screenHeight / 2 - 4, 30, LIGHTGRAY);
-
-        if (game_over_timer >= GAME_OVER_INPUT_DELAY
-            && std::fmod(game_over_timer, 1.0f) < 0.5f)
-        {
-            const char* hint = "Pulsa cualquier tecla para volver al menu";
-            DrawText(hint, (screenWidth - MeasureText(hint, 26)) / 2,
-                     screenHeight / 2 + 70, 26, RAYWHITE);
-        }
-    }
-    else if(winner != entt::null){
-        DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.68f));
-        const auto result = TextFormat("GANADOR: %s", game.info(winner).name.c_str());
-        DrawText(result, (screenWidth - MeasureText(result, 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
-        DrawText(result, (screenWidth - MeasureText(result, 54)) / 2,
-                 screenHeight / 2 - 60, 54, GOLD);
-    }
+    hud.drawEndScreen(game, game_over_timer, screenWidth, screenHeight);
 
     if (show_pause) {
         renderPause();
@@ -1869,104 +1124,6 @@ void MainGameState::render()
     }
 
     EndDrawing();
-}
-
-void MainGameState::renderMap()
-{
-    const Map& map = game.getMap();
-    const int columns = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
-    const std::vector<TerritoryCell>& cells = map.getCells();
-
-    const bool requires_rebuild = !map_texture_ready
-        || map_texture.texture.width != columns
-        || map_texture.texture.height != rows
-        || map_generation_seen != game.getMapGeneration();
-
-    if (requires_rebuild)
-    {
-        if (map_texture_ready)
-        {
-            UnloadRenderTexture(map_texture);
-        }
-
-        map_texture = LoadRenderTexture(columns, rows);
-        SetTextureFilter(map_texture.texture, TEXTURE_FILTER_POINT);
-        map_texture_ready = true;
-        map_generation_seen = game.getMapGeneration();
-        game.takeChangedCells(changed_cells_buffer);
-        changed_cells_buffer.clear();
-
-        BeginTextureMode(map_texture);
-        ClearBackground(Color{38, 45, 54, 255});
-        for (int row = 0; row < rows; ++row)
-        {
-            for (int column = 0; column < columns; ++column)
-            {
-                const std::size_t index =
-                    static_cast<std::size_t>(row) * map.getWidth()
-                    + static_cast<std::size_t>(column);
-
-                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
-            }
-        }
-        EndTextureMode();
-    }
-    else
-    {
-        // Solo se repintan las celdas que Game ha marcado como cambiadas
-        game.takeChangedCells(changed_cells_buffer);
-        if (!changed_cells_buffer.empty())
-        {
-            BeginTextureMode(map_texture);
-            for (const std::size_t index : changed_cells_buffer)
-            {
-                const int column = static_cast<int>(index % map.getWidth());
-                const int row = static_cast<int>(index / map.getWidth());
-                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
-            }
-            EndTextureMode();
-            changed_cells_buffer.clear();
-        }
-    }
-
-    map_camera = buildMapCamera();
-    BeginMode2D(map_camera);
-    DrawTexturePro(
-        map_texture.texture,
-        Rectangle{0.0f, 0.0f,
-                  static_cast<float>(columns),
-                  static_cast<float>(-rows)},
-        Rectangle{0.0f, 0.0f,
-                  static_cast<float>(columns),
-                  static_cast<float>(rows)},
-        Vector2{0.0f, 0.0f},
-        0.0f,
-        WHITE);
-
-    for (entt::entity entity : game.getNations()){
-        const Color base = game.info(entity).color;
-        const Color border{static_cast<unsigned char>(base.r * 0.75f), static_cast<unsigned char>(base.g * 0.75f), static_cast<unsigned char>(base.b * 0.75f), 255};
-
-        for (const auto& cell : game.frontier(entity)){
-            if (map.getCell(cell.first, cell.second).owner != entity) {
-                continue;
-            }
-            DrawRectangle(cell.first, cell.second, 1, 1, border);
-        }
-    }
-
-    const auto boats = game.registry().view<const Boat, const Position>();
-    for (auto [entity, boat, position] : boats.each()) {
-        drawBoat(game, boat, position);
-    }
-    EndMode2D();
-
-    // El texto se dibuja en espacio de pantalla para que su tamaño coincida
-    // con el del sprite después del zoom de la cámara.
-    for (auto [entity, boat, position] : boats.each()) {
-        drawBoatTroops(boat, position, map_camera);
-    }
 }
 
 Rectangle MainGameState::getMapBounds() const

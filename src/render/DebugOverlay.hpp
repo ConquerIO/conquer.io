@@ -1,9 +1,11 @@
 #pragma once
 
 #include "services/SystemStats.hpp"
+#include <cstddef>
 
 class Match;
 struct GameConfig;
+struct NationEliminated;
 
 class DebugOverlay
 {
@@ -14,11 +16,16 @@ public:
     //para dibujar la pantalla, (los dos paneles)
     void draw(const Match& game, const GameConfig& config, float deltaTime);
 
+    // Suscriptor del evento NationEliminated (cuenta los bots eliminados).
+    void onNationEliminated(const NationEliminated& event);
+    void resetMatchStats() { eliminated = 0; }
+
 private:
     void drawGamePanel(const Match& game, const GameConfig& config);
     void drawTechPanel(const Match& game);
 
     bool visible = false;
+    std::size_t eliminated = 0;
     SystemStats system;
 
     //para ver los cambios de los fps durante el juego, se almacena en el array

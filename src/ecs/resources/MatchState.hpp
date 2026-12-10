@@ -1,7 +1,6 @@
 #pragma once
 #include <entt/entt.hpp>
 #include <cstddef>
-#include <string>
 #include <vector>
 
 // Recursos globales de la partida (viven en registry.ctx()).
@@ -36,13 +35,3 @@ struct MapChanges {
     unsigned generation = 0;
 };
 
-// Aviso al jugador sobre sus alianzas.
-struct AllianceEvent {
-    enum class Type { Accepted, Rejected, Broken };
-    Type type;
-    std::string otherName;
-};
-
-struct AllianceEventQueue {
-    std::vector<AllianceEvent> events;
-};

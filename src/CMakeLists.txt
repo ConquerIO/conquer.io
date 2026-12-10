@@ -20,6 +20,8 @@ set(CONQUER_SOURCES
     ecs/systems/game/VictorySystem.cpp
     match/Match.cpp
     render/DebugOverlay.cpp
+    render/Hud.cpp
+    render/MapRenderer.cpp
     services/AppSettings.cpp
     services/AudioManager.cpp
     services/Logger.cpp

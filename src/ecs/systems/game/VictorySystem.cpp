@@ -1,5 +1,6 @@
 #include "ecs/systems/game/VictorySystem.hpp"
 #include "ecs/components/game/Nation.hpp"
+#include "ecs/resources/Events.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "services/Logger.hpp"
 
@@ -20,6 +21,7 @@ void update(entt::registry& registry)
 
     if (candidate != entt::null) {
         state.winner = candidate;
+        enqueueEvent(registry, MatchEnded{MatchEnded::Result::Victory, candidate});
         Logger::info("Una entidad ha ganado la partida");
     }
 }

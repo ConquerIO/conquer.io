@@ -26,7 +26,7 @@ Match::Match(std::string playerName, Color playerColor, const GameConfig& config
     ctx.emplace<BotTuning>(tuningFor(config.difficulty));
     ctx.emplace<MatchState>();
     ctx.emplace<MapChanges>();
-    ctx.emplace<AllianceEventQueue>();
+    ctx.emplace<entt::dispatcher>();
     ctx.emplace<AllianceManager>();
     ctx.emplace<WaterPathfinder>();
     ctx.emplace<Map>(loadMap());
@@ -48,7 +48,7 @@ void Match::reset()
     auto& ctx = reg.ctx();
 
     ctx.get<MatchState>() = MatchState{};
-    ctx.get<AllianceEventQueue>().events.clear();
+    ctx.get<entt::dispatcher>().clear(); // descarta eventos pendientes, conserva suscriptores
 
     MapChanges& changes = ctx.get<MapChanges>();
     changes.cells.clear();
@@ -96,6 +96,9 @@ void Match::update(float deltaTime)
     troop_growth_system::update(reg, deltaTime);
     player_attack_system::update(reg, deltaTime);
     bot_ai_system::update(reg, deltaTime);
+
+    // Entrega los eventos del frame a los suscriptores.
+    events().update();
 }
 
 // ---- Acciones del jugador ---------------------------------------------------
@@ -128,11 +131,9 @@ bool Match::spawnBoatToNeutral(entt::entity owner, int x, int y, unsigned long t
     return boat_system::spawnBoatToNeutral(reg, owner, x, y, troops);
 }
 
-void Match::takeAllianceEvents(std::vector<AllianceEvent>& out)
+entt::dispatcher& Match::events()
 {
-    std::vector<AllianceEvent>& events = reg.ctx().get<AllianceEventQueue>().events;
-    out.swap(events);
-    events.clear();
+    return reg.ctx().get<entt::dispatcher>();
 }
 
 void Match::takeChangedCells(std::vector<std::size_t>& out)

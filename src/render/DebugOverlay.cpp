@@ -1,6 +1,7 @@
 #include "render/DebugOverlay.hpp"
 
 #include "match/Match.hpp"
+#include "ecs/resources/Events.hpp"
 #include "config/GameConfig.hpp"
 #include "world/TerritoryCell.hpp"
 
@@ -256,10 +257,9 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
     //porcentaje de celdas respecto al total
     const double player_percent = land_cells == 0 ? 0.0 : 100.0 * static_cast<double>(player_cells) / static_cast<double>(land_cells);
 
-    const std::size_t initial_bots = std::min<std::size_t>(config.numero_bots, 15);
+    const std::size_t initial_bots = config.numero_bots;
     const std::size_t alive_bots = entities.empty() ? 0 : entities.size() - 1;
-    const std::size_t eliminated_bots =
-        initial_bots > alive_bots ? initial_bots - alive_bots : 0;
+    const std::size_t eliminated_bots = eliminated;
 
     const float next_tick = std::max(0.0f, Match::TICK_INTERVAL - game.getTickTimer());
 
@@ -440,4 +440,9 @@ void DebugOverlay::drawTechPanel(const Match& game)
     kv("Arquitectura", architectureName());
 
     endPanel();
+}
+
+void DebugOverlay::onNationEliminated(const NationEliminated& /*event*/)
+{
+    ++eliminated;
 }
