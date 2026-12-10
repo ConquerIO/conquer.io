@@ -174,7 +174,11 @@ void MainGameState::handleInput()
     // Estado de la UI de este frame: posiciones, contenido y hover
     layoutUi();
     syncHud();
-    ui_input_system::updateHover(ui, GetMousePosition());
+    // Con la pausa o la confirmación de salida abiertas, solo responden ellas
+    int modalScreen = 0;
+    if (ui::isScreenVisible(ui, game_ui::Pause)) modalScreen = game_ui::Pause;
+    else if (ui::isScreenVisible(ui, game_ui::QuitConfirm)) modalScreen = game_ui::QuitConfirm;
+    ui_input_system::updateHover(ui, GetMousePosition(), modalScreen);
 
     if (ui::isScreenVisible(ui, game_ui::Pause)) {
         handlePauseInput();

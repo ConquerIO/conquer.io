@@ -1,4 +1,5 @@
 #pragma once
+#include "services/AudioManager.hpp"
 
 // Componentes de interacción de la UI.
 
@@ -15,8 +16,14 @@ struct Selectable {
     int order = 0;
 };
 
-// Suena al pasar por encima y al pulsar.
-struct UiSound {};
+// Sonidos del widget al pulsarlo y (opcionalmente) al pasar por encima.
+struct UiSound {
+    Sfx click = Sfx::UiClick;
+    bool hover = true;
+};
+
+// Puede recibir el foco del teclado con un clic (cajas de texto, contadores).
+struct Focusable {};
 
 // Los clics dentro del widget no llegan a lo que haya debajo (paneles).
 struct BlocksInput {};

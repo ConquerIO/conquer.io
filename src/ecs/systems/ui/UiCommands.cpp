@@ -59,4 +59,27 @@ void select(entt::registry& registry, entt::entity widget)
     registry.emplace_or_replace<Selected>(widget);
 }
 
+std::size_t stepperValue(const UiStepper& stepper)
+{
+    if (stepper.value.empty()) return stepper.defaultValue;
+    try {
+        return std::stoul(stepper.value);
+    } catch (...) {
+        return stepper.defaultValue;
+    }
+}
+
+void normalizeStepper(UiStepper& stepper)
+{
+    if (stepper.value.empty()) {
+        stepper.value = std::to_string(stepper.defaultValue);
+        return;
+    }
+
+    std::size_t value = stepperValue(stepper);
+    if (value < stepper.minValue) value = stepper.minValue;
+    if (value > stepper.maxValue) value = stepper.maxValue;
+    stepper.value = std::to_string(value);
+}
+
 } // namespace ui

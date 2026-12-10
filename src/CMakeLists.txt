@@ -3,6 +3,7 @@ set(CONQUER_SOURCES
     app/StateMachine.cpp
     ecs/factories/BoatFactory.cpp
     ecs/factories/GameUiFactory.cpp
+    ecs/factories/MenuUiFactory.cpp
     ecs/factories/NationFactory.cpp
     ecs/queries/NationQueries.cpp
     ecs/queries/TerritoryQueries.cpp
@@ -38,7 +39,6 @@ set(CONQUER_SOURCES
     ui/UiDraw.cpp
     ui/UiLayout.cpp
     ui/UiSprites.cpp
-    ui/UiWidgets.cpp
     world/Map.cpp
     world/MapGenerator.cpp
     world/WaterPathfinder.cpp

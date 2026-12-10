@@ -53,7 +53,7 @@ struct UiPanel {
     PanelStyle style = PanelStyle::Themed;
 };
 
-enum class TextAlign { Left, Center };
+enum class TextAlign { Left, Center, Right };
 
 // Texto. Si la entidad tiene también UiPanel, se centra dentro de él.
 struct UiLabel {
@@ -63,6 +63,7 @@ struct UiLabel {
     const char* fontKey = nullptr; // nullptr = fuente por defecto de raylib
     TextAlign align = TextAlign::Left;
     bool scaled = false;           // multiplica fontSize por la escala de UiLayout
+    bool centerVertically = false; // centra el texto en el alto del rect
 };
 
 // Botón con el estilo del tema.
@@ -99,6 +100,46 @@ struct UiProgress {
     float value = 0.0f;
     Color background{};
     Color fill{};
+};
+
+// Caja de texto editable (con el foco recibe el teclado).
+struct UiTextField {
+    std::string text;
+    std::string placeholder;
+    std::size_t maxLength = 15;
+    const char* fontKey = nullptr;
+    float cursorTimer = 0.0f;
+    float backspaceTimer = 0.0f;
+    bool backspaceRepeating = false;
+};
+
+// Casilla de verificación con etiqueta.
+struct UiCheckbox {
+    std::string label;
+    bool checked = false;
+    const char* fontKey = nullptr;
+};
+
+// Slider horizontal de 0 a 1.
+struct UiSlider {
+    float value = 1.0f;
+    bool dragging = false;
+};
+
+// Contador numérico con botones - y + y campo editable.
+struct UiStepper {
+    std::string value;
+    std::size_t defaultValue = 0;
+    std::size_t minValue = 0;
+    std::size_t maxValue = 0;
+    std::size_t step = 1;
+    std::size_t maxDigits = 4;
+    const char* fontKey = nullptr;
+};
+
+// Cuadro de color (selector de color del jugador).
+struct ColorSwatch {
+    Color color{};
 };
 
 // Tiempo de vida restante; al agotarse el widget se oculta. El último segundo se desvanece.

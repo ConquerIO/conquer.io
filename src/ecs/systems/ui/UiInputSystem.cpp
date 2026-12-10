@@ -8,14 +8,15 @@
 
 namespace ui_input_system {
 
-void updateHover(entt::registry& registry, Vector2 mouse)
+void updateHover(entt::registry& registry, Vector2 mouse, int onlyScreen)
 {
     std::vector<entt::entity> entered;
     std::vector<entt::entity> left;
 
     for (auto [entity, rect] : registry.view<const Clickable, const UiRect>().each()) {
         const bool interactive = registry.all_of<Visible>(entity)
-            && !registry.any_of<Hidden, Disabled>(entity);
+            && !registry.any_of<Hidden, Disabled>(entity)
+            && (onlyScreen == 0 || registry.get<UiScreen>(entity).id == onlyScreen);
         const bool inside = interactive && CheckCollisionPointRec(mouse, rect.bounds);
         const bool wasHovered = registry.all_of<Hovered>(entity);
 
@@ -27,7 +28,7 @@ void updateHover(entt::registry& registry, Vector2 mouse)
     for (entt::entity entity : entered) {
         registry.emplace<Hovered>(entity);
         // Solo suena al entrar en el botón, no cada frame
-        if (registry.all_of<UiSound>(entity)) AudioManager::play(Sfx::UiHover);
+        if (const UiSound* sound = registry.try_get<UiSound>(entity); sound && sound->hover) AudioManager::play(Sfx::UiHover);
     }
 }
 
@@ -50,7 +51,7 @@ Result processScreen(entt::registry& registry, int screen, Vector2 mouse, bool k
 
             if (registry.all_of<Clickable, OnClick>(entity) && !registry.all_of<Disabled>(entity)) {
                 result.actions.push_back(registry.get<OnClick>(entity).action);
-                if (registry.all_of<UiSound>(entity)) AudioManager::play(Sfx::UiClick);
+                if (const UiSound* sound = registry.try_get<UiSound>(entity)) AudioManager::play(sound->click);
             }
         }
     }
@@ -89,6 +90,154 @@ Result processScreen(entt::registry& registry, int screen, Vector2 mouse, bool k
     }
 
     return result;
+}
+
+namespace {
+bool activeIn(const entt::registry& registry, entt::entity entity, int screen)
+{
+    return registry.all_of<UiScreen, Visible>(entity)
+        && registry.get<UiScreen>(entity).id == screen
+        && !registry.any_of<Hidden, Disabled>(entity);
+}
+
+// Zona del widget que recibe el foco (en los contadores, solo el campo central).
+Rectangle focusArea(const entt::registry& registry, entt::entity entity)
+{
+    const Rectangle bounds = registry.get<UiRect>(entity).bounds;
+    return registry.all_of<UiStepper>(entity) ? UiDraw::stepperField(bounds) : bounds;
+}
+}
+
+bool updateFocus(entt::registry& registry, int screen, Vector2 mouse)
+{
+    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
+
+    entt::entity hit = entt::null;
+    for (auto [entity, rect] : registry.view<const Focusable, const UiRect>().each()) {
+        if (activeIn(registry, entity, screen) && CheckCollisionPointRec(mouse, focusArea(registry, entity))) {
+            hit = entity;
+        }
+    }
+
+    for (auto [entity, widgetScreen] : registry.view<const Focusable, const UiScreen>().each()) {
+        if (widgetScreen.id == screen && entity != hit) registry.remove<Focused>(entity);
+    }
+    if (hit != entt::null) registry.emplace_or_replace<Focused>(hit);
+    return hit != entt::null;
+}
+
+void updateTextInput(entt::registry& registry, float deltaTime)
+{
+    for (auto [entity, field] : registry.view<UiTextField>().each()) {
+        if (!registry.all_of<Focused>(entity)) {
+            field.backspaceTimer = 0.0f;
+            field.backspaceRepeating = false;
+            continue;
+        }
+
+        int key = GetCharPressed(); // entrada de texto para el nombre del jugador
+        while (key > 0) {
+            if (key >= 32 && key <= 125 && field.text.size() < field.maxLength) {
+                field.text.push_back(static_cast<char>(key));
+                AudioManager::play(Sfx::UiType);
+            }
+            key = GetCharPressed();
+        }
+
+        // Borrado: una pulsación borra una letra; mantenida, repite tras una espera
+        if (IsKeyDown(KEY_BACKSPACE) && !field.text.empty()) {
+            if (IsKeyPressed(KEY_BACKSPACE)) {
+                field.text.pop_back();
+                AudioManager::play(Sfx::UiType);
+                field.backspaceTimer = 0.0f;
+                field.backspaceRepeating = false;
+            } else {
+                field.backspaceTimer += deltaTime;
+                if (!field.backspaceRepeating && field.backspaceTimer >= 0.4f) {
+                    field.backspaceRepeating = true;
+                    field.backspaceTimer = 0.0f;
+                    if (!field.text.empty()) field.text.pop_back();
+                } else if (field.backspaceRepeating && field.backspaceTimer >= 0.05f) {
+                    field.backspaceTimer = 0.0f;
+                    if (!field.text.empty()) field.text.pop_back();
+                }
+            }
+        } else {
+            field.backspaceTimer = 0.0f;
+            field.backspaceRepeating = false;
+        }
+
+        field.cursorTimer += deltaTime;
+    }
+
+    for (auto [entity, stepper] : registry.view<UiStepper, const Focused>().each()) {
+        int key = GetCharPressed();
+        while (key > 0) {
+            if (key >= '0' && key <= '9' && stepper.value.size() < stepper.maxDigits) {
+                stepper.value.push_back(static_cast<char>(key));
+                AudioManager::play(Sfx::UiType);
+            }
+            key = GetCharPressed();
+        }
+
+        if (IsKeyPressed(KEY_BACKSPACE) && !stepper.value.empty()) {
+            stepper.value.pop_back();
+            AudioManager::play(Sfx::UiType);
+        }
+    }
+}
+
+bool updateSliders(entt::registry& registry, int screen, Vector2 mouse)
+{
+    bool changed = false;
+
+    for (auto [entity, slider, rect] : registry.view<UiSlider, const UiRect>().each()) {
+        if (!activeIn(registry, entity, screen)) continue;
+        const Rectangle bounds = rect.bounds;
+        if (bounds.width <= 0.0f) continue;
+
+        // La zona de agarre es algo más alta que la barra
+        const float pad = bounds.height * 0.5f;
+        const Rectangle hit{bounds.x, bounds.y - pad, bounds.width, bounds.height + pad * 2.0f};
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, hit)) {
+            slider.dragging = true;
+        }
+
+        if (slider.dragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            const float next = std::clamp((mouse.x - bounds.x) / bounds.width, 0.0f, 1.0f);
+            if (next != slider.value) {
+                slider.value = next;
+                changed = true;
+            }
+        }
+
+        if (slider.dragging && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            slider.dragging = false;
+            AudioManager::play(Sfx::UiChange);
+        }
+    }
+
+    return changed;
+}
+
+void updateSteppers(entt::registry& registry, int screen, Vector2 mouse)
+{
+    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
+
+    for (auto [entity, stepper, rect] : registry.view<UiStepper, const UiRect>().each()) {
+        if (!activeIn(registry, entity, screen)) continue;
+
+        const bool minus = CheckCollisionPointRec(mouse, UiDraw::stepperMinus(rect.bounds));
+        const bool plus = CheckCollisionPointRec(mouse, UiDraw::stepperPlus(rect.bounds));
+        if (!minus && !plus) continue;
+
+        AudioManager::play(Sfx::UiChange);
+        std::size_t value = ui::stepperValue(stepper);
+        if (minus) value = (value <= stepper.minValue + stepper.step) ? stepper.minValue : value - stepper.step;
+        if (plus) value = std::min(stepper.maxValue, value + stepper.step);
+        stepper.value = std::to_string(value);
+    }
 }
 
 } // namespace ui_input_system

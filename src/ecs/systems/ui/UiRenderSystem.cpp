@@ -72,7 +72,8 @@ void drawLabel(const UiLabel& label, Rectangle r, bool insidePanel, float scale,
         float x = r.x;
         float y = r.y;
         if (label.align == TextAlign::Center || insidePanel) x = r.x + (r.width - width) / 2.0f;
-        if (insidePanel) y = r.y + (r.height - size) / 2.0f;
+        if (label.align == TextAlign::Right) x = r.x + r.width - width;
+        if (insidePanel || label.centerVertically) y = r.y + (r.height - size) / 2.0f;
         DrawText(label.text.c_str(), static_cast<int>(x), static_cast<int>(y), size, color);
         return;
     }
@@ -82,7 +83,8 @@ void drawLabel(const UiLabel& label, Rectangle r, bool insidePanel, float scale,
     const Vector2 measure = MeasureTextEx(font, label.text.c_str(), size, 1.0f);
     Vector2 pos{r.x, r.y};
     if (label.align == TextAlign::Center || insidePanel) pos.x = r.x + (r.width - measure.x) * 0.5f;
-    if (insidePanel) pos.y = r.y + (r.height - measure.y) * 0.5f;
+    if (label.align == TextAlign::Right) pos.x = r.x + r.width - measure.x;
+    if (insidePanel || label.centerVertically) pos.y = r.y + (r.height - measure.y) * 0.5f;
     DrawTextEx(font, label.text.c_str(), pos, size, 1.0f, color);
 }
 
@@ -141,6 +143,31 @@ void drawWidget(const entt::registry& registry, entt::entity entity, const UiThe
         Rectangle fill = r;
         fill.width *= std::max(0.0f, std::min(1.0f, progress->value));
         DrawRectangleRec(fill, progress->fill);
+    }
+
+    if (const ColorSwatch* swatch = registry.try_get<ColorSwatch>(entity)) {
+        DrawRectangleRec(r, swatch->color);
+        DrawRectangleLinesEx(r, std::max(1.0f, scale), theme.border);
+    }
+
+    if (const UiTextField* field = registry.try_get<UiTextField>(entity)) {
+        const Font& font = UiDraw::fontOrDefault(field->fontKey);
+        UiDraw::textField(r, field->text.c_str(), field->placeholder.c_str(), registry.all_of<Focused>(entity),
+                          field->cursorTimer, theme, scale, &font);
+    }
+
+    if (const UiCheckbox* checkbox = registry.try_get<UiCheckbox>(entity)) {
+        const Font& font = UiDraw::fontOrDefault(checkbox->fontKey);
+        UiDraw::checkbox(r, checkbox->label.c_str(), checkbox->checked, enabled, theme, scale, &font);
+    }
+
+    if (const UiSlider* slider = registry.try_get<UiSlider>(entity)) {
+        UiDraw::slider(r, slider->value, theme, scale);
+    }
+
+    if (const UiStepper* stepper = registry.try_get<UiStepper>(entity)) {
+        const Font& font = UiDraw::fontOrDefault(stepper->fontKey);
+        UiDraw::stepper(r, stepper->value.c_str(), registry.all_of<Focused>(entity), theme, scale, &font);
     }
 
     if (const UiLabel* label = registry.try_get<UiLabel>(entity)) {
