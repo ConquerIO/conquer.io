@@ -18,6 +18,7 @@
 #include "ecs/systems/game/TroopGrowthSystem.hpp"
 #include "ecs/systems/game/VictorySystem.hpp"
 #include "services/Logger.hpp"
+#include "world/MapTopology.hpp"
 #include "world/WaterPathfinder.hpp"
 
 Match::Match(std::string playerName, Color playerColor, const GameConfig& config)
@@ -35,6 +36,7 @@ Match::Match(std::string playerName, Color playerColor, const GameConfig& config
     ctx.emplace<AllianceManager>();
     ctx.emplace<WaterPathfinder>();
     ctx.emplace<Map>(loadMap());
+    ctx.emplace<MapTopology>().build(ctx.get<Map>());
 
     Logger::info("Creando entidades...");
     nation_factory::createAll(reg, player_name, player_color, config, ctx.get<BotTuning>());
@@ -70,6 +72,7 @@ void Match::reset()
     ++changes.version;
 
     ctx.get<Map>() = loadMap();
+    ctx.get<MapTopology>().build(ctx.get<Map>());
     ctx.get<WaterPathfinder>().invalidate();
 
     reg.clear();
@@ -211,13 +214,33 @@ void Match::verifyCellCounts() const {
     const int rows = static_cast<int>(map.getHeight());
     const std::vector<entt::entity> nations = getNations();
 
+    const MapTopology& topology = reg.ctx().get<MapTopology>();
+
+    // Celdas neutrales por región
+    std::vector<int> neutral(topology.regions.size(), 0);
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < columns; ++x) {
+            const TerritoryCell& cell = map.getCell(x, y);
+            if (!cell.isWater && cell.owner == entt::null) ++neutral[static_cast<std::size_t>(topology.regionAt(x, y))];
+        }
+    }
+    for (std::size_t region = 0; region < neutral.size(); ++region) {
+        if (neutral[region] != topology.regions[region].neutralCells) {
+            ++errors;
+            Logger::error(("VERIFY: región " + std::to_string(region) + " neutrales=" + std::to_string(topology.regions[region].neutralCells)
+                          + " real=" + std::to_string(neutral[region])).c_str());
+        }
+    }
+
     for (entt::entity entity : nations) {
         std::size_t scanned = 0;
         std::unordered_map<int, int> coast;
+        std::unordered_map<int, int> presence;
         for (int y = 0; y < rows; ++y) {
             for (int x = 0; x < columns; ++x) {
                 if (map.getCell(x, y).owner != entity) continue;
                 ++scanned;
+                ++presence[topology.regionAt(x, y)];
                 for (int i = 0; i < 4; ++i) {
                     const int nx = x + territory::NEIGHBOR_X[i];
                     const int ny = y + territory::NEIGHBOR_Y[i];
@@ -240,6 +263,10 @@ void Match::verifyCellCounts() const {
         for (const auto& [index, count] : coast) {
             const auto it = cached.find(index);
             if (it == cached.end() || it->second != count) { coastOk = false; break; }
+        }
+        if (presence != reg.get<RegionPresence>(entity).cells) {
+            ++errors;
+            Logger::error(("VERIFY: presencia por región de " + info(entity).name + " no cuadra").c_str());
         }
         if (!coastOk) {
             ++errors;

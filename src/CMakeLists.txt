@@ -42,6 +42,7 @@ set(CONQUER_SOURCES
     ui/UiSprites.cpp
     world/Map.cpp
     world/MapGenerator.cpp
+    world/MapTopology.cpp
     world/WaterPathfinder.cpp
 )
 

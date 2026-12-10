@@ -202,7 +202,7 @@ El juego sigue el patrón **ECS (Entity Component System)** con [EnTT](https://g
 - **Entidades**: identificadores (`entt::entity`) sin lógica. Cada nación (jugador y bots), barco y desembarco es una entidad, igual que cada widget de la interfaz.
 - **Componentes**: estructuras de datos simples que se asocian a las entidades (`Troops`, `Territory`, `Attack`, `BotBrain`, `Boat`, `UiRect`...).
 - **Sistemas**: funciones libres que recorren las entidades con ciertos componentes y aplican las reglas (expansión, crecimiento, IA, barcos, layout y dibujo de la UI...).
-- **Recursos**: datos globales de la partida guardados en `registry.ctx()` (mapa, alianzas, estado de la partida, pathfinder y el generador aleatorio con semilla, `Random`, del que sale toda la aleatoriedad de la partida).
+- **Recursos**: datos globales de la partida guardados en `registry.ctx()` (mapa, alianzas, estado de la partida, pathfinder, el generador aleatorio con semilla, `Random`, del que sale toda la aleatoriedad de la partida, y `MapTopology`, con las masas de tierra y los cuerpos de agua del mapa para responder sin recorrerlo si hay ruta en barco o qué islas siguen libres).
 - **Eventos**: los sistemas encolan eventos (`AllianceEvent`, `NationEliminated`, `MatchEnded`) en un `entt::dispatcher` y la interfaz se suscribe a ellos.
 
 `match/Match` es la dueña del registry de la partida y ejecuta los sistemas en orden en cada `update()`. Cada estado (`MenuState`, `MainGameState`) tiene además su propio registry para la interfaz.

@@ -17,11 +17,16 @@ struct NeutralLandInfo {
 // ordenadas por índice de celda.
 void collectWaterNeighbors(const entt::registry& registry, entt::entity entity, std::vector<WaterPathfinder::Cell>& out);
 
-// Analiza la masa de tierra neutral que contiene (x, y).
-NeutralLandInfo analyzeNeutralLand(const Map& map, entt::entity owner, int x, int y);
+// Analiza la masa de tierra que contiene la celda neutral (x, y): si el dueño
+// ya tiene territorio en ella y dónde se puede desembarcar. Usa MapTopology.
+NeutralLandInfo analyzeNeutralLand(const entt::registry& registry, entt::entity owner, int x, int y);
 
-// Camino por agua entre dos naciones.
+// Agua vecina de las celdas neutrales de una región (ordenada por índice).
+void neutralCoast(const entt::registry& registry, int region, std::vector<WaterPathfinder::Cell>& out);
+
+// Camino por agua entre dos naciones (calcula la ruta: usar solo al lanzar el barco).
 WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, entt::entity to);
+// Si existe ruta por agua entre dos naciones (sin calcularla: costas en el mismo cuerpo de agua).
 bool canTravelByWater(entt::registry& registry, entt::entity from, entt::entity to);
 
 bool canBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int y);

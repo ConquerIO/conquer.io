@@ -2,6 +2,7 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
 #include "ecs/resources/MatchState.hpp"
+#include "world/MapTopology.hpp"
 
 using territory::NEIGHBOR_X;
 using territory::NEIGHBOR_Y;
@@ -43,10 +44,19 @@ entt::entity transferCell(entt::registry& registry, Map& map, int x, int y, entt
     const entt::entity previous = cell.owner;
     if (previous == newOwner) return previous;
 
+    MapTopology& topology = registry.ctx().get<MapTopology>();
+    const int region = topology.regionAt(x, y);
+
     if (previous != entt::null) {
         Territory& lost = registry.get<Territory>(previous);
         if (lost.cells > 0) --lost.cells;
         updateCoast(registry, map, previous, x, y, -1);
+
+        auto& presence = registry.get<RegionPresence>(previous).cells;
+        auto it = presence.find(region);
+        if (it != presence.end() && --it->second == 0) presence.erase(it);
+    } else {
+        --topology.regions[static_cast<std::size_t>(region)].neutralCells;
     }
 
     cell.owner = newOwner;
@@ -54,6 +64,9 @@ entt::entity transferCell(entt::registry& registry, Map& map, int x, int y, entt
     if (newOwner != entt::null) {
         ++registry.get<Territory>(newOwner).cells;
         updateCoast(registry, map, newOwner, x, y, +1);
+        ++registry.get<RegionPresence>(newOwner).cells[region];
+    } else {
+        ++topology.regions[static_cast<std::size_t>(region)].neutralCells;
     }
 
     registry.ctx().get<MapChanges>().cells.push_back(

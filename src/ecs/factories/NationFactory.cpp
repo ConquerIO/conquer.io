@@ -19,6 +19,7 @@ entt::entity createNation(entt::registry& registry, std::string name, Color colo
     registry.emplace<Territory>(entity);
     registry.emplace<Frontier>(entity);
     registry.emplace<Coast>(entity);
+    registry.emplace<RegionPresence>(entity);
     registry.emplace<Attack>(entity);
     return entity;
 }

@@ -40,5 +40,11 @@ struct Coast {
     std::unordered_map<int, std::uint8_t> water;
 };
 
+// Celdas de la nación en cada masa de tierra (id de región de MapTopology ->
+// nº de celdas). Se mantiene en ownership::transferCell.
+struct RegionPresence {
+    std::unordered_map<int, int> cells;
+};
+
 // Etiqueta de la nación controlada por el jugador humano.
 struct PlayerControlled {};

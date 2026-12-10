@@ -35,8 +35,14 @@ private:
     std::vector<int> dist;
     std::vector<int> next;
 
+    // Búsquedas desde varios orígenes: buffers persistentes (-1 = sin visitar)
+    // que se limpian solo en las celdas tocadas, para no reiniciar todo el mapa.
+    std::vector<int> multiDist;
+    std::vector<int> multiNext;
+    std::vector<unsigned char> isSource;
+    std::vector<int> queue;
+
     bool buildDistanceField(Cell to);
-    bool buildDistanceFieldMulti(const std::vector<Cell>& targets);
     bool isWaterCell(Cell cell) const;
     int indexOf(Cell cell) const;
 };

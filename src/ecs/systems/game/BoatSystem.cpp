@@ -88,7 +88,7 @@ bool spawnBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int
     if (!nation::alive(registry, owner) || troops < 1) return false;
 
     const Map& map = registry.ctx().get<Map>();
-    const water::NeutralLandInfo info = water::analyzeNeutralLand(map, owner, x, y);
+    const water::NeutralLandInfo info = water::analyzeNeutralLand(registry, owner, x, y);
     if (!info.valid || info.touchesOwner || info.waterCells.empty()) {
         return false;
     }

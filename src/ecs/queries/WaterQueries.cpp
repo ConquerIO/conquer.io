@@ -1,6 +1,7 @@
 #include "ecs/queries/WaterQueries.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
 #include "ecs/components/game/Nation.hpp"
+#include "world/MapTopology.hpp"
 #include <algorithm>
 
 using territory::NEIGHBOR_X;
@@ -27,9 +28,10 @@ void collectWaterNeighbors(const entt::registry& registry, entt::entity entity, 
     for (int index : indices) out.emplace_back(index % width, index / width);
 }
 
-NeutralLandInfo analyzeNeutralLand(const Map& map, entt::entity owner, int startX, int startY)
+NeutralLandInfo analyzeNeutralLand(const entt::registry& registry, entt::entity owner, int startX, int startY)
 {
     NeutralLandInfo info;
+    const Map& map = registry.ctx().get<Map>();
 
     if (startX < 0 || startY < 0
         || startX >= static_cast<int>(map.getWidth())
@@ -42,56 +44,43 @@ NeutralLandInfo analyzeNeutralLand(const Map& map, entt::entity owner, int start
         return info;
     }
 
-    const int width = static_cast<int>(map.getWidth());
-    const int height = static_cast<int>(map.getHeight());
-    const std::size_t cellCount = map.getWidth() * map.getHeight();
+    const MapTopology& topology = registry.ctx().get<MapTopology>();
+    const int region = topology.regionAt(startX, startY);
 
-    std::vector<unsigned char> visited(cellCount, 0);
-    std::vector<int> queue;
-    queue.reserve(cellCount);
-
-    const int startIndex = startY * width + startX;
-    visited[startIndex] = 1;
-    queue.push_back(startIndex);
-
-    for (std::size_t head = 0; head < queue.size(); ++head) {
-        const int current = queue[head];
-        const int cx = current % width;
-        const int cy = current / width;
-        const TerritoryCell& cell = map.getCell(cx, cy);
-
-        if (owner != entt::null && cell.owner == owner) {
-            info.touchesOwner = true;
-        }
-
-        for (int i = 0; i < 4; ++i) {
-            const int nx = cx + NEIGHBOR_X[i];
-            const int ny = cy + NEIGHBOR_Y[i];
-            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-
-            const TerritoryCell& neighbor = map.getCell(nx, ny);
-
-            if (neighbor.isWater) {
-                if (cell.owner == entt::null) {
-                    const WaterPathfinder::Cell water{nx, ny};
-                    if (std::find(info.waterCells.begin(), info.waterCells.end(), water)
-                        == info.waterCells.end()) {
-                        info.waterCells.push_back(water);
-                    }
-                }
-                continue;
-            }
-
-            const int neighborIndex = ny * width + nx;
-            if (visited[neighborIndex]) continue;
-
-            visited[neighborIndex] = 1;
-            queue.push_back(neighborIndex);
+    // ¿Tiene el dueño alguna celda en esta masa de tierra?
+    if (owner != entt::null && registry.valid(owner)) {
+        if (const RegionPresence* presence = registry.try_get<RegionPresence>(owner)) {
+            info.touchesOwner = presence->cells.count(region) > 0;
         }
     }
 
+    neutralCoast(registry, region, info.waterCells);
     info.valid = true;
     return info;
+}
+
+void neutralCoast(const entt::registry& registry, int region, std::vector<WaterPathfinder::Cell>& out)
+{
+    out.clear();
+    const Map& map = registry.ctx().get<Map>();
+    const MapTopology& topology = registry.ctx().get<MapTopology>();
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    // Agua vecina de celdas neutrales de la región (donde puede desembarcar un barco)
+    for (int water : topology.regions[static_cast<std::size_t>(region)].coastWater) {
+        const int wx = water % columns;
+        const int wy = water / columns;
+        for (int i = 0; i < 4; ++i) {
+            const int nx = wx + NEIGHBOR_X[i];
+            const int ny = wy + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+            const TerritoryCell& land = map.getCell(nx, ny);
+            if (land.isWater || land.owner != entt::null || topology.regionAt(nx, ny) != region) continue;
+            out.emplace_back(wx, wy);
+            break;
+        }
+    }
 }
 
 WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, entt::entity to)
@@ -108,30 +97,51 @@ WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, en
 
 bool canTravelByWater(entt::registry& registry, entt::entity from, entt::entity to)
 {
-    return boatRoute(registry, from, to).exists;
+    // Hay ruta si alguna costa de `from` y de `to` comparten cuerpo de agua.
+    const Coast* fromCoast = registry.valid(from) ? registry.try_get<Coast>(from) : nullptr;
+    const Coast* toCoast = registry.valid(to) ? registry.try_get<Coast>(to) : nullptr;
+    if (fromCoast == nullptr || toCoast == nullptr) return false;
+
+    const MapTopology& topology = registry.ctx().get<MapTopology>();
+    std::vector<int> bodies;
+    for (const auto& [water, count] : fromCoast->water) {
+        const int body = topology.waterBodyAt(water);
+        if (std::find(bodies.begin(), bodies.end(), body) == bodies.end()) bodies.push_back(body);
+    }
+    for (const auto& [water, count] : toCoast->water) {
+        if (std::find(bodies.begin(), bodies.end(), topology.waterBodyAt(water)) != bodies.end()) return true;
+    }
+    return false;
 }
 
 bool canBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int y)
 {
-    if (owner == entt::null) return false;
+    if (owner == entt::null || !registry.valid(owner)) return false;
 
-    const Map& map = registry.ctx().get<Map>();
-    const NeutralLandInfo info = analyzeNeutralLand(map, owner, x, y);
+    const NeutralLandInfo info = analyzeNeutralLand(registry, owner, x, y);
     if (!info.valid || info.touchesOwner || info.waterCells.empty()) {
         return false;
     }
 
-    std::vector<WaterPathfinder::Cell> fromWater;
-    collectWaterNeighbors(registry, owner, fromWater);
-
-    return registry.ctx().get<WaterPathfinder>().findRouteFromAny(map, fromWater, info.waterCells).exists;
+    // Hay ruta si algún punto de desembarco está en un agua que toca la costa del dueño
+    const MapTopology& topology = registry.ctx().get<MapTopology>();
+    std::vector<int> bodies;
+    for (const auto& [water, count] : registry.get<Coast>(owner).water) {
+        const int body = topology.waterBodyAt(water);
+        if (std::find(bodies.begin(), bodies.end(), body) == bodies.end()) bodies.push_back(body);
+    }
+    for (const WaterPathfinder::Cell& cell : info.waterCells) {
+        const int body = topology.waterBodyAt(cell.second * topology.width + cell.first);
+        if (std::find(bodies.begin(), bodies.end(), body) != bodies.end()) return true;
+    }
+    return false;
 }
 
 bool isNeutralLandReachableByLand(const entt::registry& registry, entt::entity owner, int x, int y)
 {
     if (owner == entt::null) return false;
 
-    const NeutralLandInfo info = analyzeNeutralLand(registry.ctx().get<Map>(), owner, x, y);
+    const NeutralLandInfo info = analyzeNeutralLand(registry, owner, x, y);
     return info.valid && info.touchesOwner;
 }
 
