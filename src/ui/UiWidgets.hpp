@@ -1,13 +1,9 @@
 #pragma once
 #include "raylib.h"
 #include "ui/UiTheme.hpp"
+#include "ui/UiDraw.hpp"
 #include <string>
 
-enum class ButtonStyle {
-    Primary,
-    Secondary,
-    Text,
-};
 struct Button {
     Rectangle bounds{};
     std::string label;

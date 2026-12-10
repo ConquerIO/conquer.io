@@ -2,6 +2,7 @@ set(CONQUER_SOURCES
     app/GameState.cpp
     app/StateMachine.cpp
     ecs/factories/BoatFactory.cpp
+    ecs/factories/GameUiFactory.cpp
     ecs/factories/NationFactory.cpp
     ecs/queries/NationQueries.cpp
     ecs/queries/TerritoryQueries.cpp
@@ -18,6 +19,11 @@ set(CONQUER_SOURCES
     ecs/systems/game/SpawnSystem.cpp
     ecs/systems/game/TroopGrowthSystem.cpp
     ecs/systems/game/VictorySystem.cpp
+    ecs/systems/ui/ToastSystem.cpp
+    ecs/systems/ui/UiCommands.cpp
+    ecs/systems/ui/UiInputSystem.cpp
+    ecs/systems/ui/UiLayoutSystem.cpp
+    ecs/systems/ui/UiRenderSystem.cpp
     match/Match.cpp
     render/DebugOverlay.cpp
     render/Hud.cpp
@@ -29,7 +35,7 @@ set(CONQUER_SOURCES
     services/SystemStats.cpp
     states/MainGameState.cpp
     states/MenuState.cpp
-    ui/ContextMenu.cpp
+    ui/UiDraw.cpp
     ui/UiLayout.cpp
     ui/UiSprites.cpp
     ui/UiWidgets.cpp

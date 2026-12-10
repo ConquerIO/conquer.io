@@ -16,31 +16,7 @@ void Button::update(Vector2 mouse) {
 }
 
 void Button::draw(const UiTheme& theme, float scale, const Font* font) const{
-    const Font& f = font ? *font : GetFontDefault();
-    const float textSize = (fontSize > 0 ? static_cast<float>(fontSize) : static_cast<float>(theme.buttonFontSize)) * scale;
-    const Vector2 size = MeasureTextEx(f, label.c_str(), textSize, 1.0f);
-    const Vector2 pos{
-        bounds.x + (bounds.width  - size.x) * 0.5f,
-        bounds.y + (bounds.height - size.y) * 0.5f
-    };
-
-    switch (style) { //estilo del boton
-        case ButtonStyle::Primary:
-            DrawRectangleRec(bounds, enabled ? (hovered ? theme.primaryHover : theme.primary) : theme.disabled);
-            DrawRectangleLinesEx(bounds, std::max(1.0f, scale), theme.border);
-            DrawTextEx(f, label.c_str(), pos, textSize, 1.0f, theme.text);
-            break;
-
-        case ButtonStyle::Secondary:
-            DrawRectangleRec(bounds, hovered ? theme.secondaryHover : theme.secondary);
-            DrawRectangleLinesEx(bounds, std::max(1.0f, scale), theme.border);
-            DrawTextEx(f, label.c_str(), pos, textSize, 1.0f, hovered ? theme.textHover : theme.text);
-            break;
-
-        case ButtonStyle::Text:
-            DrawTextEx(f, label.c_str(), pos, textSize, 1.0f, hovered ? theme.textHover : theme.textMuted);
-            break;
-    }
+    UiDraw::themedButton(bounds, label.c_str(), style, fontSize, enabled, hovered, theme, scale, font);
 }
 
 void TextField::handleInput(float deltaTime){

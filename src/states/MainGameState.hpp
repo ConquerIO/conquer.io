@@ -5,13 +5,12 @@
 #include "render/DebugOverlay.hpp"
 #include "render/Hud.hpp"
 #include "render/MapRenderer.hpp"
-#include "ui/ContextMenu.hpp"
+#include "ecs/factories/GameUiFactory.hpp"
 #include "ui/UiLayout.hpp"
 #include "ui/UiTheme.hpp"
-#include "ui/UiWidgets.hpp"
 #include <raylib.h>
 #include <string>
-#include <iostream>
+#include <entt/entt.hpp>
 #include <vector>
 
 class MainGameState : public GameState
@@ -63,33 +62,22 @@ class MainGameState : public GameState
         void executeContextAlliance();
         
 
-        //panel de la solicitud de una alianza
-        Rectangle alliance_panel_rect{};
-        Rectangle alliance_accept_rect{};
-        Rectangle alliance_reject_rect{};
-        void updateAlliancePanelLayout();
-        bool handleAlliancePanelInput();
-        void renderAlliancePanel();
-
-         //botones de zoom de la camara
-        Rectangle zoom_plus_rect{};
-        Rectangle zoom_minus_rect{};
-        void updateZoomButtonsLayout();
-        bool handleZoomButtonsInput();
-        void renderZoomButtons();
-        void applyZoomStep(float steps);
-
-        //confirmacion para abandonar la partida (tecla Q)
-        bool show_quit_confirm = false;
-        int quit_selected = 1; // 0 = Abandonar, 1 = Cancelar (por defecto, la opción segura)
+        // Interfaz de la partida (pausa, salir, zoom, alianzas, avisos y menú
+        // contextual) como entidades de un registry propio.
+        entt::registry ui;
+        game_ui::Handles ui_handles;
         UiLayout ui_layout;
         UiTheme ui_theme;
-        Button quit_yes_button;
-        Button quit_no_button;
-        Rectangle quit_panel_rect{};
-        void updateQuitConfirmLayout();
+        void layoutUi();
+        void syncHud();
+        bool modalOpen() const;
+        void openModal(int screen, entt::entity selected);
+
+        bool handleAlliancePanelInput();
+        bool handleZoomButtonsInput();
+        void applyZoomStep(float steps);
         void handleQuitConfirmInput();
-        void renderQuitConfirm();
+        void handlePauseInput();
 
         void renderKeyHints();
 
@@ -97,21 +85,13 @@ class MainGameState : public GameState
         void onAllianceEvent(const AllianceEvent& event);
         void onMatchEnded(const MatchEnded& event);
 
-        //pausa de la partida (tecla P)
-        bool show_pause = false;
-        Button pause_resume_button;
-        Button pause_exit_button;
-        int pause_selected = 0; // 0 = Reanudar, 1 = Salir
-        Rectangle pause_panel_rect{};
-        void updatePauseLayout();
-        void handlePauseInput();
-        void renderPause();
-
-        std::string alliance_toast;
-        float alliance_toast_timer = 0.0f;
         void showAllianceToast(const std::string& message);
-        void renderAllianceToast();
 
-        ContextMenu context_menu;
+        // Menú contextual sobre una celda del mapa (-1 = cerrado)
+        int context_cell = -1;
         bool context_boat_available = false;
+        bool contextMenuOpen() const;
+        void openContextMenu(int cellIndex);
+        void closeContextMenu();
+        void syncContextMenu();
 };

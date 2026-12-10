@@ -8,6 +8,14 @@
 #include "services/AudioManager.hpp"
 #include "services/ResourceManager.hpp"
 #include "ui/UiSprites.hpp"
+#include "ui/UiFonts.hpp"
+#include "ecs/components/ui/Widget.hpp"
+#include "ecs/factories/GameUiFactory.hpp"
+#include "ecs/systems/ui/ToastSystem.hpp"
+#include "ecs/systems/ui/UiCommands.hpp"
+#include "ecs/systems/ui/UiInputSystem.hpp"
+#include "ecs/systems/ui/UiLayoutSystem.hpp"
+#include "ecs/systems/ui/UiRenderSystem.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -25,19 +33,6 @@ constexpr float CAMERA_MIN_ZOOM = 0.5f;
 constexpr float CAMERA_MAX_ZOOM = 10.0f;
 constexpr float CAMERA_DRAG_THRESHOLD = 4.0f;
 
-const char* const MENU_FONT_REGULAR_KEY = "menu.font.regular";
-const char* const MENU_FONT_BOLD_KEY = "menu.font.bold";
-
-// Controles que se muestran en la pantalla de pausa: tecla y descripción.
-struct ControlHint { const char* key; const char* description; };
-constexpr ControlHint PAUSE_CONTROLS[] = {
-    {"P",     "Pausar / continuar"},
-    {"Q",     "Abandonar la partida"},
-    {"Rueda", "Zoom del mapa"},
-    {"ESC",   "Cancelar el ataque"},
-    {"F1",    "Panel de debug"},
-    {"F2",    "Silenciar el audio"},
-};
 }
 
 MainGameState::MainGameState(std::string playerName, Color playerColor, const GameConfig &config)
@@ -48,6 +43,11 @@ MainGameState::MainGameState(std::string playerName, Color playerColor, const Ga
     events.sink<AllianceEvent>().connect<&MainGameState::onAllianceEvent>(*this);
     events.sink<MatchEnded>().connect<&MainGameState::onMatchEnded>(*this);
     events.sink<NationEliminated>().connect<&DebugOverlay::onNationEliminated>(debug_overlay);
+
+    // Interfaz de la partida como entidades del registry de UI
+    ui_handles = game_ui::create(ui, ui_theme);
+    ui::showScreen(ui, game_ui::Toast, true);
+    ui::showScreen(ui, game_ui::ZoomButtons, true);
 }
 
 MainGameState::~MainGameState()
@@ -63,7 +63,10 @@ void MainGameState::init()
     camera_pan = Vector2{0.0f, 0.0f};
     dragging_camera = false;
     camera_drag_distance = 0.0f;
-    context_menu.close();
+    closeContextMenu();
+    ui::showScreen(ui, game_ui::Pause, false);
+    ui::showScreen(ui, game_ui::QuitConfirm, false);
+    ui::setHidden(ui, ui_handles.toast, true);
     end_sound_played = false;
     debug_overlay.resetMatchStats();
     AudioManager::play(Sfx::GameStart);
@@ -75,105 +78,33 @@ void MainGameState::applyZoomStep(float steps){
     camera_zoom = std::clamp(camera_zoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
 }
 
-void MainGameState::updateQuitConfirmLayout()
-{
-    ui_layout.update(GetScreenWidth(), GetScreenHeight());
-
-    quit_panel_rect = ui_layout.rect(660.0f, 400.0f, 600.0f, 280.0f);
-    quit_yes_button.bounds = ui_layout.rect(700.0f, 590.0f, 240.0f, 56.0f);
-    quit_no_button.bounds = ui_layout.rect(980.0f, 590.0f, 240.0f, 56.0f);
-
-    quit_yes_button.label = "Abandonar";
-    quit_yes_button.style = ButtonStyle::Primary;
-    quit_yes_button.fontSize = ui_theme.smallButtonFontSize;
-    quit_no_button.label = "Cancelar";
-    quit_no_button.style = ButtonStyle::Secondary;
-    quit_no_button.fontSize = ui_theme.smallButtonFontSize;
-}
-
 void MainGameState::handleQuitConfirmInput()
 {
-    updateQuitConfirmLayout();
+    const auto result = ui_input_system::processScreen(ui, game_ui::QuitConfirm, GetMousePosition(), true);
 
-    const Vector2 mouse = GetMousePosition();
-    quit_yes_button.update(mouse);
-    quit_no_button.update(mouse);
-
-    // Selección con teclado: Tab/arriba/abajo alternan, izquierda/derecha eligen directamente.
-    if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN))
+    bool cancel = IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_Q);
+    for (int action : result.actions)
     {
-        quit_selected = 1 - quit_selected;
-    }
-    if (IsKeyPressed(KEY_LEFT))  quit_selected = 0;
-    if (IsKeyPressed(KEY_RIGHT)) quit_selected = 1;
-
-    // El ratón también mueve la selección para que ambos métodos convivan.
-    if (quit_yes_button.hovered) quit_selected = 0;
-    if (quit_no_button.hovered)  quit_selected = 1;
-
-    const bool enterPressed = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
-    const bool confirm = quit_yes_button.clicked || (enterPressed && quit_selected == 0);
-    const bool cancel = quit_no_button.clicked || (enterPressed && quit_selected == 1)
-                        || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_Q);
-
-    if (confirm)
-    {
-        // Vuelve al menú inicial; la partida actual se destruye al reemplazar el estado.
-        state_machine->add_state(std::make_unique<MenuState>(), true);
-        return;
+        if (action == game_ui::QuitConfirmYes)
+        {
+            // Vuelve al menú inicial; la partida actual se destruye al reemplazar el estado.
+            state_machine->add_state(std::make_unique<MenuState>(), true);
+            return;
+        }
+        if (action == game_ui::QuitCancel) cancel = true;
     }
 
     if (cancel)
     {
-        show_quit_confirm = false;
-        quit_selected = 1;
+        ui::showScreen(ui, game_ui::QuitConfirm, false);
     }
-}
-
-void MainGameState::renderQuitConfirm()
-{
-    updateQuitConfirmLayout();
-
-    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.65f));
-    DrawRectangleRec(quit_panel_rect, ui_theme.panel);
-    DrawRectangleLinesEx(quit_panel_rect, std::max(1.0f, ui_layout.scale), ui_theme.border);
-
-    Font* bold = ResourceManager::getFont(MENU_FONT_BOLD_KEY);
-    Font* regular = ResourceManager::getFont(MENU_FONT_REGULAR_KEY);
-    const Font& titleFont = bold ? *bold : GetFontDefault();
-    const Font& textFont = regular ? *regular : GetFontDefault();
-
-    const float titleSize = 32.0f * ui_layout.scale;
-    const char* title = "¿Abandonar la partida?";
-    const Vector2 titleMeasure = MeasureTextEx(titleFont, title, titleSize, 1.0f);
-    DrawTextEx(titleFont, title,
-        Vector2{quit_panel_rect.x + (quit_panel_rect.width - titleMeasure.x) * 0.5f,
-                quit_panel_rect.y + 40.0f * ui_layout.scale},
-        titleSize, 1.0f, ui_theme.text);
-
-    const float textSize = 20.0f * ui_layout.scale;
-    const char* text = "Se perderá el progreso actual";
-    const Vector2 textMeasure = MeasureTextEx(textFont, text, textSize, 1.0f);
-    DrawTextEx(textFont, text,
-        Vector2{quit_panel_rect.x + (quit_panel_rect.width - textMeasure.x) * 0.5f,
-                quit_panel_rect.y + 110.0f * ui_layout.scale},
-        textSize, 1.0f, ui_theme.textMuted);
-
-    quit_yes_button.draw(ui_theme, ui_layout.scale, &titleFont);
-    quit_no_button.draw(ui_theme, ui_layout.scale, &titleFont);
-
-    // Marco de la opción seleccionada con el teclado.
-    const Rectangle& sel = quit_selected == 0 ? quit_yes_button.bounds : quit_no_button.bounds;
-    const float pad = 4.0f * ui_layout.scale;
-    DrawRectangleLinesEx(Rectangle{sel.x - pad, sel.y - pad, sel.width + 2 * pad, sel.height + 2 * pad},
-                         std::max(2.0f, 2.0f * ui_layout.scale), ui_theme.text);
 }
 
 void MainGameState::renderKeyHints()
 {
     ui_layout.update(GetScreenWidth(), GetScreenHeight());
 
-    Font* regular = ResourceManager::getFont(MENU_FONT_REGULAR_KEY);
+    Font* regular = ResourceManager::getFont(UiFonts::Regular);
     const Font& font = regular ? *regular : GetFontDefault();
 
     const char* text = "P Pausa  -  Q Salir  -  Rueda Zoom  -  F1 Debug  -  F2 Silencio";
@@ -191,118 +122,26 @@ void MainGameState::renderKeyHints()
     DrawTextEx(font, text, Vector2{x, y}, size, 1.0f, ui_theme.textMuted);
 }
 
-void MainGameState::updatePauseLayout()
-{
-    ui_layout.update(GetScreenWidth(), GetScreenHeight());
-
-    pause_panel_rect = ui_layout.rect(660.0f, 300.0f, 600.0f, 480.0f);
-    pause_resume_button.bounds = ui_layout.rect(700.0f, 690.0f, 240.0f, 56.0f);
-    pause_exit_button.bounds = ui_layout.rect(980.0f, 690.0f, 240.0f, 56.0f);
-    pause_resume_button.label = "Continuar";
-    pause_resume_button.style = ButtonStyle::Primary;
-    pause_resume_button.fontSize = ui_theme.smallButtonFontSize;
-    pause_exit_button.label = "Salir del juego";
-    pause_exit_button.style = ButtonStyle::Secondary;
-    pause_exit_button.fontSize = ui_theme.smallButtonFontSize;
-}
-
 void MainGameState::handlePauseInput()
 {
-    updatePauseLayout();
+    const auto result = ui_input_system::processScreen(ui, game_ui::Pause, GetMousePosition(), true);
 
-    const Vector2 mouse = GetMousePosition();
-    pause_resume_button.update(mouse);
-    pause_exit_button.update(mouse);
-
-    // Selección con teclado: Tab/arriba/abajo alternan, izquierda/derecha eligen directamente.
-    if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN))
+    bool resume = IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE);
+    for (int action : result.actions)
     {
-        pause_selected = 1 - pause_selected;
-    }
-    if (IsKeyPressed(KEY_LEFT))  pause_selected = 0;
-    if (IsKeyPressed(KEY_RIGHT)) pause_selected = 1;
-
-    if (pause_resume_button.hovered) pause_selected = 0;
-    if (pause_exit_button.hovered)   pause_selected = 1;
-
-    const bool enterPressed = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
-    const bool resume = pause_resume_button.clicked
-                        || (enterPressed && pause_selected == 0)
-                        || IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE);
-    const bool exitGame = pause_exit_button.clicked || (enterPressed && pause_selected == 1);
-
-    if (exitGame)
-    {
-        // Vuelve al menú inicial; la partida actual se destruye al reemplazar el estado.
-        state_machine->add_state(std::make_unique<MenuState>(), true);
-        return;
+        if (action == game_ui::PauseExit)
+        {
+            // Vuelve al menú inicial; la partida actual se destruye al reemplazar el estado.
+            state_machine->add_state(std::make_unique<MenuState>(), true);
+            return;
+        }
+        if (action == game_ui::PauseResume) resume = true;
     }
 
     if (resume)
     {
-        show_pause = false;
-        pause_selected = 0;
+        ui::showScreen(ui, game_ui::Pause, false);
     }
-}
-
-void MainGameState::renderPause()
-{
-    updatePauseLayout();
-
-    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.65f));
-    DrawRectangleRec(pause_panel_rect, ui_theme.panel);
-    DrawRectangleLinesEx(pause_panel_rect, std::max(1.0f, ui_layout.scale), ui_theme.border);
-
-    Font* bold = ResourceManager::getFont(MENU_FONT_BOLD_KEY);
-    Font* regular = ResourceManager::getFont(MENU_FONT_REGULAR_KEY);
-    const Font& titleFont = bold ? *bold : GetFontDefault();
-    const Font& textFont = regular ? *regular : GetFontDefault();
-
-    const float titleSize = 32.0f * ui_layout.scale;
-    const char* title = "PAUSA";
-    const Vector2 titleMeasure = MeasureTextEx(titleFont, title, titleSize, 1.0f);
-    DrawTextEx(titleFont, title,
-        Vector2{pause_panel_rect.x + (pause_panel_rect.width - titleMeasure.x) * 0.5f,
-                pause_panel_rect.y + 40.0f * ui_layout.scale},
-        titleSize, 1.0f, ui_theme.text);
-
-    const float textSize = 20.0f * ui_layout.scale;
-    const char* text = "La partida está detenida";
-    const Vector2 textMeasure = MeasureTextEx(textFont, text, textSize, 1.0f);
-    DrawTextEx(textFont, text,
-        Vector2{pause_panel_rect.x + (pause_panel_rect.width - textMeasure.x) * 0.5f,
-                pause_panel_rect.y + 110.0f * ui_layout.scale},
-        textSize, 1.0f, ui_theme.textMuted);
-
-    // Listado de controles: tecla (en negrita) y su descripción.
-    const float sectionSize = 22.0f * ui_layout.scale;
-    const char* section = "CONTROLES";
-    const Vector2 sectionMeasure = MeasureTextEx(titleFont, section, sectionSize, 1.0f);
-    DrawTextEx(titleFont, section,
-        Vector2{pause_panel_rect.x + (pause_panel_rect.width - sectionMeasure.x) * 0.5f,
-                pause_panel_rect.y + 150.0f * ui_layout.scale},
-        sectionSize, 1.0f, ui_theme.text);
-
-    const float rowSize = 20.0f * ui_layout.scale;
-    const float rowStep = 32.0f * ui_layout.scale;
-    const float keyX = pause_panel_rect.x + 140.0f * ui_layout.scale;
-    const float descX = pause_panel_rect.x + 270.0f * ui_layout.scale;
-    float rowY = pause_panel_rect.y + 195.0f * ui_layout.scale;
-    for (const ControlHint& hint : PAUSE_CONTROLS)
-    {
-        DrawTextEx(titleFont, hint.key, Vector2{keyX, rowY}, rowSize, 1.0f, ui_theme.text);
-        DrawTextEx(textFont, hint.description, Vector2{descX, rowY}, rowSize, 1.0f, ui_theme.textMuted);
-        rowY += rowStep;
-    }
-
-    pause_resume_button.draw(ui_theme, ui_layout.scale, &titleFont);
-    pause_exit_button.draw(ui_theme, ui_layout.scale, &titleFont);
-
-    // Marco de la opción seleccionada con el teclado.
-    const Rectangle& sel = pause_selected == 0 ? pause_resume_button.bounds : pause_exit_button.bounds;
-    const float pad = 4.0f * ui_layout.scale;
-    DrawRectangleLinesEx(Rectangle{sel.x - pad, sel.y - pad, sel.width + 2 * pad, sel.height + 2 * pad},
-                         std::max(2.0f, 2.0f * ui_layout.scale), ui_theme.text);
 }
 
 void MainGameState::handleInput()
@@ -332,31 +171,31 @@ void MainGameState::handleInput()
         }
     }
 
-    if (show_pause) {
+    // Estado de la UI de este frame: posiciones, contenido y hover
+    layoutUi();
+    syncHud();
+    ui_input_system::updateHover(ui, GetMousePosition());
+
+    if (ui::isScreenVisible(ui, game_ui::Pause)) {
         handlePauseInput();
         return;
     }
 
-    if (show_quit_confirm) {
+    if (ui::isScreenVisible(ui, game_ui::QuitConfirm)) {
         handleQuitConfirmInput();
         return;
     }
 
-    if (IsKeyPressed(KEY_P) && !context_menu.isOpen() && game.getWinner() == entt::null)
+    if (IsKeyPressed(KEY_P) && !contextMenuOpen() && game.getWinner() == entt::null)
     {
-        show_pause = true;
-        pause_selected = 0;
-        dragging_camera = false;
-        dragging_attack_slider = false;
+        openModal(game_ui::Pause, ui_handles.pauseResume);
         return;
     }
 
-    if (IsKeyPressed(KEY_Q) && !context_menu.isOpen() && game.getWinner() == entt::null)
+    if (IsKeyPressed(KEY_Q) && !contextMenuOpen() && game.getWinner() == entt::null)
     {
-        show_quit_confirm = true;
-        quit_selected = 1;
-        dragging_camera = false;
-        dragging_attack_slider = false;
+        // Por defecto queda seleccionada la opción segura (Cancelar)
+        openModal(game_ui::QuitConfirm, ui_handles.quitNo);
         return;
     }
 
@@ -374,7 +213,7 @@ void MainGameState::handleInput()
         applyZoomStep(wheel);
     }
 
-    if (!context_menu.isOpen() && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+    if (!contextMenuOpen() && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
     {
         dragging_camera = true;
         camera_drag_distance = 0.0f;
@@ -417,7 +256,13 @@ void MainGameState::handleInput()
     const Vector2 mousePosition = GetMousePosition();
     const Rectangle slider = getAttackSliderBounds();
 
+    // El menú contextual puede quedar encima del slider (si se abre cerca del
+    // borde inferior): en ese caso el clic es para el menú, no para el slider.
+    const bool pointerOnContextMenu = contextMenuOpen()
+        && CheckCollisionPointRec(mousePosition, ui.get<UiRect>(ui_handles.menuPanel).bounds);
+
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)
+        && !pointerOnContextMenu
         && CheckCollisionPointRec(mousePosition, slider))
     {
         dragging_attack_slider = true;
@@ -437,44 +282,25 @@ void MainGameState::handleInput()
         dragging_attack_slider = false;
     }
 
-    if (context_menu.isOpen()){
-        const int index = context_menu.getCellIndex();
-        const int width = static_cast<int>(game.getMap().getWidth());
+    if (contextMenuOpen()){
+        syncContextMenu();
+        const auto result = ui_input_system::processScreen(ui, game_ui::ContextMenu, GetMousePosition());
 
-        const int column = index % width;
-        const int row = index / width;
-
-        const TerritoryCell& cell = game.getMap().getCell(column, row);
-        entt::entity targetEntity = cell.owner;
-        entt::entity player = game.getPlayer();
-        const AllianceManager& alliances = game.getAlliances();
-
-        const bool alreadyAllied =targetEntity != entt::null && alliances.areAllied(player, targetEntity);
-        const bool pending =targetEntity != entt::null && alliances.hasPendingFrom(player, targetEntity);
-        const float cooldown =targetEntity != entt::null? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
-        const bool canAlly =targetEntity != entt::null&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
-
-        //la donacion es lo mismo destinado al ataque
-        const std::size_t donadorTroops = game.troops(player);
-        const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donadorTroops)* attack_percent / 100.0f);
-
-        const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
-        const bool canDonate =cell.owner != entt::null && cell.owner != player&& donadorTroops > 1 && donation > 0;
-        const bool canAttackByBoat = context_boat_available;
-
-        const ContextMenu::Action action =context_menu.handleInput(canAttack, canAttackByBoat, canDonate, canAlly);
-
-        if (action == ContextMenu::Action::Attack){
-            executeContextAttack();
+        for (int action : result.actions) {
+            switch (action) {
+                case game_ui::MenuAttack:   executeContextAttack(); break;
+                case game_ui::MenuBoat:     executeContextBoat(); break;
+                case game_ui::MenuDonate:   executeContextDonation(); break;
+                case game_ui::MenuAlliance: executeContextAlliance(); break;
+            }
         }
-        else if(action == ContextMenu::Action::Boat){
-            executeContextBoat();
+
+        // Se cierra al pulsar fuera, con el clic derecho o con Escape
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (result.actions.empty() && !result.consumed) closeContextMenu();
         }
-        else if(action==ContextMenu::Action::Donate){
-            executeContextDonation();
-        }
-        else if (action == ContextMenu::Action::Alliance){
-            executeContextAlliance();
+        else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || IsKeyPressed(KEY_ESCAPE)) {
+            closeContextMenu();
         }
 
         return;
@@ -514,8 +340,7 @@ void MainGameState::handleInput()
                         + row * static_cast<int>(game.getMap().getWidth());
 
                     context_boat_available = true;
-                    context_menu.open(index, GetMousePosition(),
-                                      GetScreenWidth(), GetScreenHeight());
+                    openContextMenu(index);
                     AudioManager::play(Sfx::ContextMenu);
                 }
                 return;
@@ -532,7 +357,7 @@ void MainGameState::handleInput()
 
         const int index =column + row * static_cast<int>(game.getMap().getWidth());
         context_boat_available = game.canTravelByWater(game.getPlayer(), cell.owner);
-        context_menu.open(index, GetMousePosition(),GetScreenWidth(), GetScreenHeight());
+        openContextMenu(index);
         AudioManager::play(Sfx::ContextMenu);
         
         return;
@@ -630,9 +455,9 @@ bool MainGameState::isCellAttackable(int column, int row) const
 }
 
 void MainGameState::executeContextDonation(){
-    const int index = context_menu.getCellIndex();
+    const int index = context_cell;
     if (index < 0) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -646,7 +471,7 @@ void MainGameState::executeContextDonation(){
     entt::entity receiver = cell.owner;
 
     if (receiver == entt::null || receiver == donador) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -656,20 +481,20 @@ void MainGameState::executeContextDonation(){
 
     //con una tropa no se puede donar para no morir
     if (donadorTroops <= 1 || amount == 0 || amount > donadorTroops) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
     game.setTroops(donador, game.troops(donador) - amount);
     //no se limita al máximo ni se redondea
     game.setTroops(receiver, game.troops(receiver) + amount);
-    context_menu.close();
+    closeContextMenu();
 }
 
 void MainGameState::executeContextAlliance(){
-    const int index = context_menu.getCellIndex();
+    const int index = context_cell;
     if (index < 0) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -683,7 +508,7 @@ void MainGameState::executeContextAlliance(){
     entt::entity target = cell.owner;
 
     if (target == entt::null || target == player) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -698,62 +523,16 @@ void MainGameState::executeContextAlliance(){
         showAllianceToast("Solicitud enviada a " + game.info(target).name);
     }
 
-    context_menu.close();
+    closeContextMenu();
 }
 
-//calcula la posicion para los botones de + y -
-void MainGameState::updateZoomButtonsLayout(){
-    constexpr float size = 56.0f;
-    constexpr float gap = 10.0f;
-    constexpr float margin = 24.0f;
-    constexpr float y = 384.0f;
-
-    const float right =static_cast<float>(GetScreenWidth()) - margin;
-    const float x = right - size;
-
-    zoom_plus_rect  = Rectangle{x, y, size, size};
-    zoom_minus_rect = Rectangle{x, y + size + gap, size, size};
-}
-
-//input de + y -
+// Botones + y - de la cámara
 bool MainGameState::handleZoomButtonsInput(){
-    updateZoomButtonsLayout();
-
-    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        return false;
+    const auto result = ui_input_system::processScreen(ui, game_ui::ZoomButtons, GetMousePosition());
+    for (int action : result.actions) {
+        applyZoomStep(action == game_ui::ZoomIn ? 1.0f : -1.0f);
     }
-
-    const Vector2 mouse = GetMousePosition();
-
-    if (CheckCollisionPointRec(mouse, zoom_plus_rect)) {
-        applyZoomStep(1.0f);
-        return true;
-    }
-
-    if (CheckCollisionPointRec(mouse, zoom_minus_rect)) {
-        applyZoomStep(-1.0f);
-        return true;
-    }
-
-    return false;
-}
-
-void MainGameState::updateAlliancePanelLayout(){
-    constexpr float panelW = 330.0f;
-    constexpr float panelH = 112.0f;
-    constexpr float margin = 24.0f;
-
-    const float x = std::max(8.0f,static_cast<float>(GetScreenWidth()) - panelW - margin);
-    const float y = 260.0f;
-
-    alliance_panel_rect = Rectangle{ x, y, panelW, panelH };
-
-    constexpr float buttonW = 138.0f;
-    constexpr float buttonH = 28.0f;
-    const float buttonY = y + 48.0f;
-
-    alliance_accept_rect =Rectangle{ x + 14.0f, buttonY, buttonW, buttonH };
-    alliance_reject_rect =Rectangle{ x + panelW - 14.0f - buttonW, buttonY, buttonW, buttonH };
+    return !result.actions.empty();
 }
 
 bool MainGameState::handleAlliancePanelInput(){
@@ -765,165 +544,133 @@ bool MainGameState::handleAlliancePanelInput(){
         return false;
     }
 
-    updateAlliancePanelLayout();
-
-    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
-        return false;
+    const auto result = ui_input_system::processScreen(ui, game_ui::AlliancePanel, GetMousePosition());
+    for (int action : result.actions) {
+        if (action == game_ui::AllianceAccept) {
+            game.getAlliances().accept(player, requester, game.getTime());
+            showAllianceToast("Alianza aceptada con " + game.info(requester).name);
+            return true;
+        }
+        if (action == game_ui::AllianceReject) {
+            game.getAlliances().reject(player, requester, game.getTime());
+            showAllianceToast("Alianza rechazada con " + game.info(requester).name);
+            return true;
+        }
     }
 
-    const Vector2 mouse = GetMousePosition();
-
-    if (CheckCollisionPointRec(mouse, alliance_accept_rect)){
-        game.getAlliances().accept(player, requester, game.getTime());
-        showAllianceToast("Alianza aceptada con " + game.info(requester).name);
-        return true;
-    }
-
-    if (CheckCollisionPointRec(mouse, alliance_reject_rect)){
-        game.getAlliances().reject(player, requester, game.getTime());
-        showAllianceToast("Alianza rechazada con " + game.info(requester).name);
-        return true;
-    }
-
-    //ell click dentro del panel no afecta a la jugabilidad
-    if (CheckCollisionPointRec(mouse, alliance_panel_rect)){
-        return true;
-    }
-
-    return false;
+    // El clic dentro del panel no afecta a la jugabilidad
+    return result.consumed;
 }
 
-//dibuja los botones
-void MainGameState::renderZoomButtons(){
-    updateZoomButtonsLayout();
-
-    const Vector2 mouse = GetMousePosition();
-
-    auto drawButton = [&](Rectangle rect, const char* sprite){
-        const bool hover = CheckCollisionPointRec(mouse, rect);
-
-        DrawRectangleRounded(
-            rect,
-            0.20f,
-            8,
-            hover ? Color{55, 70, 85, 245} : Color{40, 46, 56, 245});
-
-        DrawRectangleRoundedLines(rect, 0.20f, 8, GRAY);
-
-        const float iconSize = rect.width * 0.62f;
-
-        const Rectangle icon{
-            rect.x + (rect.width - iconSize) / 2.0f,
-            rect.y + (rect.height - iconSize) / 2.0f,
-            iconSize,
-            iconSize
-        };
-
-        UiSprites::drawInRect(sprite, icon, WHITE);
-    };
-
-    drawButton(zoom_minus_rect, UiSprites::ZoomOut);
-    drawButton(zoom_plus_rect,  UiSprites::ZoomIn);
-}
-
-void MainGameState::renderAlliancePanel()
+// Posiciones de los widgets para el tamaño de ventana actual.
+void MainGameState::layoutUi()
 {
+    ui_layout.update(GetScreenWidth(), GetScreenHeight());
+    ui_layout_system::update(ui, ui_layout, GetScreenWidth(), GetScreenHeight());
+}
+
+bool MainGameState::modalOpen() const
+{
+    return ui::isScreenVisible(ui, game_ui::Pause) || ui::isScreenVisible(ui, game_ui::QuitConfirm);
+}
+
+// Abre la pausa o la confirmación de salida con `selected` elegido para el teclado.
+void MainGameState::openModal(int screen, entt::entity selected)
+{
+    ui::showScreen(ui, screen, true);
+    ui::select(ui, selected);
+    dragging_camera = false;
+    dragging_attack_slider = false;
+}
+
+bool MainGameState::contextMenuOpen() const
+{
+    return context_cell >= 0;
+}
+
+void MainGameState::openContextMenu(int cellIndex)
+{
+    context_cell = cellIndex;
+    game_ui::placeContextMenu(ui, ui_handles, GetMousePosition(), GetScreenWidth(), GetScreenHeight());
+    ui::showScreen(ui, game_ui::ContextMenu, true);
+    layoutUi();
+}
+
+void MainGameState::closeContextMenu()
+{
+    context_cell = -1;
+    ui::showScreen(ui, game_ui::ContextMenu, false);
+}
+
+// Contenido de los paneles que dependen del estado de la partida.
+void MainGameState::syncHud()
+{
+    ui::showScreen(ui, game_ui::ZoomButtons, !game.isOver() && game.getWinner() == entt::null);
+
+    // Solicitud de alianza pendiente para el jugador
     entt::entity player = game.getPlayer();
     entt::entity requester = entt::null;
     float expiresAt = 0.0f;
+    const bool pending = game.getAlliances().firstPendingTo(player, requester, expiresAt);
+    ui::showScreen(ui, game_ui::AlliancePanel, pending);
+    if (!pending) return;
 
-    if (!game.getAlliances().firstPendingTo(player, requester, expiresAt)){
-        return;
-    }
-
-    updateAlliancePanelLayout();
-
-    const Vector2 mouse = GetMousePosition();
     const float remaining = std::max(0.0f, expiresAt - game.getTime());
-    const float ratio = std::max(0.0f, std::min(1.0f, remaining / 15.0f));
-    const std::size_t pending = game.getAlliances().countPendingTo(player);
+    const std::size_t queued = game.getAlliances().countPendingTo(player);
 
-    //panel
-    DrawRectangleRounded(Rectangle{ alliance_panel_rect.x + 2.0f,alliance_panel_rect.y + 2.0f,alliance_panel_rect.width,alliance_panel_rect.height },0.08f, 8, Fade(BLACK, 0.35f));
-    DrawRectangleRounded(alliance_panel_rect, 0.08f, 8, Color{30, 34, 42, 245});
-    DrawRectangleRoundedLines(alliance_panel_rect, 0.08f, 8, GRAY);
+    ui::setText(ui, ui_handles.allianceName, game.info(requester).name);
+    ui::setText(ui, ui_handles.allianceTime, TextFormat("%.0f s", remaining));
+    ui.get<UiProgress>(ui_handles.allianceProgress).value = std::max(0.0f, std::min(1.0f, remaining / 15.0f));
+    ui::setText(ui, ui_handles.alliancePending, TextFormat("Pendientes: %d", static_cast<int>(queued)));
+    ui::setHidden(ui, ui_handles.alliancePending, queued <= 1);
+}
 
-    //texto del panel
-    DrawText(game.info(requester).name.c_str(),static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 10.0f),18, RAYWHITE);
-    DrawText("quiere aliarse contigo",static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 30.0f),14, LIGHTGRAY);
-    DrawText(TextFormat("%.0f s", remaining),static_cast<int>(alliance_panel_rect.x + alliance_panel_rect.width - 52.0f),static_cast<int>(alliance_panel_rect.y + 30.0f),14, LIGHTGRAY);
+// Título y opciones disponibles del menú contextual para la celda elegida.
+void MainGameState::syncContextMenu()
+{
+    const Map& map = game.getMap();
+    const int width = static_cast<int>(map.getWidth());
+    const int column = context_cell % width;
+    const int row = context_cell / width;
+    if (column < 0 || row < 0 || column >= width || row >= static_cast<int>(map.getHeight())) return;
 
-    //botones
-    const bool hoverAccept =CheckCollisionPointRec(mouse, alliance_accept_rect);
-    const bool hoverReject =CheckCollisionPointRec(mouse, alliance_reject_rect);
-    DrawRectangleRec(alliance_accept_rect,hoverAccept ? Color{45, 120, 60, 255} : Color{40, 70, 50, 255});
-    DrawRectangleLinesEx(alliance_accept_rect, 1.0f, GRAY);
-    const char* acceptText = "Aceptar";
-    DrawText(acceptText,static_cast<int>(alliance_accept_rect.x+ (alliance_accept_rect.width- MeasureText(acceptText, 16)) / 2.0f),static_cast<int>(alliance_accept_rect.y + 6.0f),16, RAYWHITE);
-    DrawRectangleRec(alliance_reject_rect,hoverReject ? Color{150, 55, 55, 255} : Color{80, 42, 42, 255});
-    DrawRectangleLinesEx(alliance_reject_rect, 1.0f, GRAY);
-    const char* rejectText = "Rechazar";
-    DrawText(rejectText,static_cast<int>(alliance_reject_rect.x+ (alliance_reject_rect.width- MeasureText(rejectText, 16)) / 2.0f),static_cast<int>(alliance_reject_rect.y + 6.0f),16, RAYWHITE);
+    const TerritoryCell& cell = map.getCell(column, row);
+    const entt::entity target = cell.owner;
+    const entt::entity player = game.getPlayer();
+    const AllianceManager& alliances = game.getAlliances();
 
-    //tiempo
-    const Rectangle bar{
-        alliance_panel_rect.x + 14.0f,
-        alliance_panel_rect.y + 86.0f,
-        alliance_panel_rect.width - 28.0f,
-        6.0f
-    };
+    const bool alreadyAllied = target != entt::null && alliances.areAllied(player, target);
+    const bool pending = target != entt::null && alliances.hasPendingFrom(player, target);
+    const float cooldown = target != entt::null ? alliances.cooldownRemaining(player, target, game.getTime()) : 0.0f;
+    const bool canAlly = target != entt::null && target != player && !alreadyAllied && !pending && cooldown <= 0.0f;
 
-    DrawRectangleRec(bar, Color{20, 24, 30, 255});
+    std::string allyLabel = "Alianza";
+    if (alreadyAllied) allyLabel = "Ya aliados";
+    else if (pending) allyLabel = "Solicitud enviada";
+    else if (cooldown > 0.0f) allyLabel = TextFormat("Espera %d s", static_cast<int>(std::ceil(cooldown)));
 
-    Rectangle fill = bar;
-    fill.width *= ratio;
-    DrawRectangleRec(fill, Color{220, 180, 60, 255});
+    // La donación es lo mismo destinado al ataque; con una tropa no se puede donar para no morir
+    const std::size_t donorTroops = game.troops(player);
+    const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donorTroops) * attack_percent / 100.0f);
+    const bool canDonate = target != entt::null && target != player && donorTroops > 1 && donation > 0;
+    const bool canAttack = attack_percent > 0 && isCellAttackable(column, row);
 
-    //cola de solicitudes
-    if (pending > 1){
-        DrawText(TextFormat("Pendientes: %d", static_cast<int>(pending)),static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 96.0f),12, GRAY);
-    }
+    ui::setText(ui, ui_handles.menuTitle, target == entt::null ? "Tierra" : game.info(target).name);
+    ui::setText(ui, ui_handles.menuAlliance, allyLabel);
+    ui::setEnabled(ui, ui_handles.menuAttack, canAttack);
+    ui::setEnabled(ui, ui_handles.menuBoat, context_boat_available);
+    ui::setEnabled(ui, ui_handles.menuDonate, canDonate);
+    ui::setEnabled(ui, ui_handles.menuAlliance, canAlly);
 }
 
 void MainGameState::showAllianceToast(const std::string& message){
-    alliance_toast = message;
-    alliance_toast_timer = 3.0f;
-}
-
-//para dibujar el mensaje de aviso
-void MainGameState::renderAllianceToast()
-{
-    if (alliance_toast_timer <= 0.0f || alliance_toast.empty()) {
-        return;
-    }
-
-    const int screenWidth = GetScreenWidth();
-    const int screenHeight = GetScreenHeight();
-
-    const int fontSize = 18;
-    const int textWidth = MeasureText(alliance_toast.c_str(), fontSize);
-
-    const float width = static_cast<float>(textWidth + 28);
-    const float height = 34.0f;
-
-    const Rectangle rect{
-        (static_cast<float>(screenWidth) - width) / 2.0f,
-        static_cast<float>(screenHeight) - 110.0f,
-        width,
-        height
-    };
-
-    const float alpha = std::max(0.0f, std::min(1.0f, alliance_toast_timer));
-
-    DrawRectangleRounded(rect, 0.25f, 8, Fade(BLACK, 0.65f * alpha));
-    DrawRectangleRoundedLines(rect, 0.25f, 8, Fade(GRAY, alpha));
-    DrawText(alliance_toast.c_str(),static_cast<int>(rect.x + (rect.width - textWidth) / 2.0f),static_cast<int>(rect.y + (rect.height - fontSize) / 2.0f),fontSize,Fade(RAYWHITE, alpha));
+    toast_system::show(ui, ui_handles.toast, message);
 }
 
 void MainGameState::executeContextBoat(){
-    const int index = context_menu.getCellIndex();
+    const int index = context_cell;
     if (index < 0) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -934,7 +681,7 @@ void MainGameState::executeContextBoat(){
     if (column < 0 || row < 0
         || column >= width
         || row >= static_cast<int>(game.getMap().getHeight())) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -955,14 +702,14 @@ void MainGameState::executeContextBoat(){
         return;
     }
 
-    context_menu.close();
+    closeContextMenu();
 }
 
 void MainGameState::executeContextAttack()
 {
-    const int index = context_menu.getCellIndex();
+    const int index = context_cell;
     if (index < 0) {
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -971,7 +718,7 @@ void MainGameState::executeContextAttack()
     const int row = index / width;
 
     if (attack_percent <= 0 || !isCellAttackable(column, row)){
-        context_menu.close();
+        closeContextMenu();
         return;
     }
 
@@ -992,21 +739,18 @@ void MainGameState::executeContextAttack()
         AudioManager::play(Sfx::Attack);
     }
 
-    context_menu.close();
+    closeContextMenu();
 }
 
 void MainGameState::update(float deltaTime)
 {
-    if (show_quit_confirm || show_pause) return;
+    if (modalOpen()) return;
 
     // Los eventos de la partida llegan durante update() a onAllianceEvent/onMatchEnded.
     game.update(deltaTime);
     if (game.isOver()) game_over_timer += deltaTime;
 
-    if (alliance_toast_timer > 0.0f)
-    {
-        alliance_toast_timer = std::max(0.0f, alliance_toast_timer - deltaTime);
-    }
+    toast_system::update(ui, deltaTime);
 }
 
 // Avisos de alianza que afectan al jugador.
@@ -1041,8 +785,6 @@ void MainGameState::render()
 
     const int screenWidth = GetScreenWidth();
     const int screenHeight = GetScreenHeight();
-    const Map& map = game.getMap();
-    entt::entity player = game.getPlayer();
     const bool gameOver = game.isOver();
     const auto winner = game.getWinner();
     map_camera = buildMapCamera();
@@ -1059,62 +801,25 @@ void MainGameState::render()
         hud.drawAttackSlider(game, getAttackSliderBounds(), attack_percent);
     }
 
-    if (game.getPhase() == GamePhase::PLAYING && !gameOver && winner == entt::null && context_menu.isOpen()){
-        const int index = context_menu.getCellIndex();
-        const int width = static_cast<int>(map.getWidth());
-        const int column = index % width;
-        const int row = index / width;
+    layoutUi();
+    syncHud();
 
-        if (column >= 0 && row >= 0 && column < static_cast<int>(map.getWidth()) && row < static_cast<int>(map.getHeight())){
-            const TerritoryCell& cell = map.getCell(column, row);
-            entt::entity targetEntity = cell.owner;
-            std::string title =(targetEntity == entt::null) ? "Tierra": game.info(targetEntity).name;
-
-            const AllianceManager& alliances = game.getAlliances();
-            const bool alreadyAllied =targetEntity != entt::null && alliances.areAllied(player, targetEntity);
-            const bool pending =targetEntity != entt::null && alliances.hasPendingFrom(player, targetEntity);
-            const float cooldown =targetEntity != entt::null? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
-
-            const bool canAlly =targetEntity != entt::null&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
-
-            std::string allyLabel = "Alianza";
-            if (alreadyAllied) {
-                allyLabel = "Ya aliados";
-            }
-            else if (pending) {
-                allyLabel = "Solicitud enviada";
-            }
-            else if (cooldown > 0.0f){
-                allyLabel = TextFormat("Espera %d s", static_cast<int>(std::ceil(cooldown)));
-            }
-
-            const std::size_t donadorTroops = game.troops(player);
-            const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donadorTroops)* attack_percent / 100.0f);
-            //con una tropa no se puede donar para no morir
-            const bool canDonate =cell.owner != entt::null && cell.owner != player&& donadorTroops > 1 && donation > 0;
-            const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
-            const int attackTroops = static_cast<int>(static_cast<float>(game.troops(player)) * attack_percent / 100.0f);
-            const bool canAttackByBoat = context_boat_available;
-            context_menu.render(title.c_str(),attack_percent,attackTroops,canAttack,canAttackByBoat,canDonate ? static_cast<int>(donation) : 0,canAlly, allyLabel.c_str());
-        }
+    if (game.getPhase() == GamePhase::PLAYING && !gameOver && winner == entt::null && contextMenuOpen()){
+        syncContextMenu();
+        ui_render_system::drawScreen(ui, game_ui::ContextMenu, ui_theme, ui_layout.scale);
     }
 
-    renderAlliancePanel();
+    ui_render_system::drawScreen(ui, game_ui::AlliancePanel, ui_theme, ui_layout.scale);
     if (!gameOver && winner == entt::null) {
-        renderZoomButtons();
+        ui_render_system::drawScreen(ui, game_ui::ZoomButtons, ui_theme, ui_layout.scale);
         renderKeyHints();
     }
-    renderAllianceToast();
+    ui_render_system::drawScreen(ui, game_ui::Toast, ui_theme, ui_layout.scale);
 
     hud.drawEndScreen(game, game_over_timer, screenWidth, screenHeight);
 
-    if (show_pause) {
-        renderPause();
-    }
-
-    if (show_quit_confirm) {
-        renderQuitConfirm();
-    }
+    ui_render_system::drawScreen(ui, game_ui::Pause, ui_theme, ui_layout.scale);
+    ui_render_system::drawScreen(ui, game_ui::QuitConfirm, ui_theme, ui_layout.scale);
 
     //se dibuja la interfaz de debug
     if (debug_overlay.isVisible()) {
