@@ -1,14 +1,14 @@
 #pragma once
-#include "match/Entity.hpp"
+#include "ecs/components/game/Target.hpp"
+#include <raylib.h>
 #include <cstddef>
-#include <utility>
 #include <vector>
 
 class Boat {
 public:
-    Boat(Entity* owner, std::vector<Vector2> path, Target assault_target,
+    Boat(entt::entity owner, std::vector<Vector2> path, Target assault_target,
          unsigned long troops = 0);
-    Entity* getOwner() const { return owner; }
+    entt::entity getOwner() const { return owner; }
     const Target& getAssaultTarget() const { return assault_target; }
     Vector2 getPosition() const { return position; }
     const Vector2 getTarget() const { return target; }
@@ -21,7 +21,7 @@ public:
 
     static constexpr float SPEED = 4.0f;
 private:
-    Entity* owner;
+    entt::entity owner;
     Target assault_target;
     Vector2 position;
     Vector2 target;

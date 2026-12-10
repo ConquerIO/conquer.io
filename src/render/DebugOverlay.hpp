@@ -2,7 +2,7 @@
 
 #include "services/SystemStats.hpp"
 
-class Game;
+class Match;
 struct GameConfig;
 
 class DebugOverlay
@@ -12,11 +12,11 @@ public:
     bool isVisible() const { return visible; }
 
     //para dibujar la pantalla, (los dos paneles)
-    void draw(const Game& game, const GameConfig& config, float deltaTime);
+    void draw(const Match& game, const GameConfig& config, float deltaTime);
 
 private:
-    void drawGamePanel(const Game& game, const GameConfig& config);
-    void drawTechPanel(const Game& game);
+    void drawGamePanel(const Match& game, const GameConfig& config);
+    void drawTechPanel(const Match& game);
 
     bool visible = false;
     SystemStats system;

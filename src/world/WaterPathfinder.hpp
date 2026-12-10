@@ -23,16 +23,14 @@ public:
         std::vector<Cell> path; // Celdas P -> Q, incluidos ambos extremos.
     };
 
-    explicit WaterPathfinder(const Map& map);
+    Route findRoute(const Map& map, Cell from, Cell to, Cell boat);
+    Route findRouteFromAny(const Map& map, const std::vector<Cell>& fromCells, const std::vector<Cell>& toCells);
 
-    Route findRoute(Cell from, Cell to, Cell boat);
-    Route findRouteFromAny(const std::vector<Cell>& fromCells, const std::vector<Cell>& toCells);
-
-    // Llamar si el mapa se regenera (por ejemplo, en Game::reset()).
+    // Llamar si el mapa se regenera (por ejemplo, en Match::reset()).
     void invalidate();
 
 private:
-    const Map& map;
+    const Map* map = nullptr; // mapa de la consulta en curso
     Cell cachedTo{-1, -1};
     std::vector<int> dist;
     std::vector<int> next;

@@ -2,7 +2,7 @@
 #include "states/MenuState.hpp"
 #include "app/StateMachine.hpp"
 #include "states/MenuState.hpp"
-#include "match/Target.hpp"
+#include "ecs/components/game/Target.hpp"
 #include <raylib.h>
 #include "rlImGui.h"
 #include "services/AudioManager.hpp"
@@ -42,16 +42,16 @@ constexpr ControlHint PAUSE_CONTROLS[] = {
     {"F2",    "Silenciar el audio"},
 };
 
-Color cellColor(const TerritoryCell& cell)
+Color cellColor(const Match& game, const TerritoryCell& cell)
 {
-    if (cell.owner != nullptr) return cell.owner->getColor();
-    if (cell.owner == nullptr && cell.isWater) return Color{0,0,0,255};
+    if (cell.owner != entt::null) return game.info(cell.owner).color;
+    if (cell.owner == entt::null && cell.isWater) return Color{0,0,0,255};
     return Color{55, 63, 73, 255};
 }
 
-void drawBoat(const Boat& boat)
+void drawBoat(const Match& game, const Boat& boat)
 {
-    const Color tint = boat.getOwner() != nullptr ? boat.getOwner()->getColor() : WHITE;
+    const Color tint = boat.getOwner() != entt::null ? game.info(boat.getOwner()).color : WHITE;
     const Vector2 position = boat.getPosition();
     constexpr float size = 1.4f;
 
@@ -109,7 +109,8 @@ constexpr float ALLY_ICON_GAP = 2.0f;
 
 //esto lo que hace es la etiqueta de la tropas y nombres para mostrarla
 struct TerritoryLabel{
-    Entity* owner = nullptr;
+    entt::entity owner = entt::null;
+    Color color{};
     std::string name;
     std::string troops;
     Rectangle rect{};
@@ -145,7 +146,7 @@ void clampToBounds(Rectangle& rect, const Rectangle& bounds){
     }
 }
 
-bool findOwnedCellNear(const Map& map, Entity* owner,int startColumn, int startRow, int& outColumn, int& outRow){
+bool findOwnedCellNear(const Map& map, entt::entity owner,int startColumn, int startRow, int& outColumn, int& outRow){
     const int columns = static_cast<int>(map.getWidth());
     const int rows = static_cast<int>(map.getHeight());
     const int maxRadius = std::max(columns, rows);
@@ -178,15 +179,15 @@ bool findOwnedCellNear(const Map& map, Entity* owner,int startColumn, int startR
     return false;
 }
 
-std::unordered_map<Entity*, TerritoryStats> collectTerritoryStats(
-    const Map& map, const std::vector<Entity*>& entities){
-    std::unordered_map<Entity*, TerritoryStats> stats;
+std::unordered_map<entt::entity, TerritoryStats> collectTerritoryStats(
+    const Map& map, const std::vector<entt::entity>& entities){
+    std::unordered_map<entt::entity, TerritoryStats> stats;
     stats.reserve(entities.size());
 
     for (std::size_t row = 0; row < map.getHeight(); ++row){
         for (std::size_t column = 0; column < map.getWidth(); ++column){
-            Entity* owner = map.getCell(column, row).owner;
-            if (owner == nullptr) {
+            entt::entity owner = map.getCell(column, row).owner;
+            if (owner == entt::null) {
                 continue;
             }
 
@@ -208,16 +209,17 @@ std::unordered_map<Entity*, TerritoryStats> collectTerritoryStats(
 constexpr double STATS_REFRESH = 0.1;
 
 struct StatsCache{
-    std::unordered_map<Entity*, TerritoryStats> stats;
+    std::unordered_map<entt::entity, TerritoryStats> stats;
     unsigned generation = ~0u;
     unsigned version = ~0u;
     double time = 0.0;
 };
 
 //esta lo que haces es ir calculando el tamaño del territiorio para ajustar el texto cada vez que se aumenta o disminuye el territorio
-TerritoryLabel buildLabel(const Map& map, Entity* owner, const TerritoryStats& stats, const Camera2D& camera, bool isAlly, bool isLeader){
+TerritoryLabel buildLabel(const Match& game, const Map& map, entt::entity owner, const TerritoryStats& stats, const Camera2D& camera, bool isAlly, bool isLeader){
     TerritoryLabel label;
     label.owner = owner;
+    label.color = game.info(owner).color;
     label.cells = stats.cells;
     label.allied = isAlly;
     label.leader=isLeader;
@@ -250,8 +252,8 @@ TerritoryLabel buildLabel(const Map& map, Entity* owner, const TerritoryStats& s
         boxBottomRight.y - boxTopLeft.y
     };
 
-    label.name = owner->getName();
-    label.troops = TextFormat("%d", static_cast<int>(owner->getTroops()));
+    label.name = game.info(owner).name;
+    label.troops = TextFormat("%d", static_cast<int>(game.troops(owner)));
 
     //calcula el tamaño del nombre
     const int referenceSize = 100;
@@ -350,7 +352,7 @@ void drawTerritoryLabel(const TerritoryLabel& label){
         return;
     }
 
-    const Color color = readableTextColor(label.owner->getColor());
+    const Color color = readableTextColor(label.color);
     const float gap = label.nameFontSize * LABEL_LINE_GAP;
     const float nameWidth = MeasureText(label.name.c_str(), label.nameFontSize);
     const float troopsWidth = MeasureText(label.troops.c_str(), label.troopsFontSize);
@@ -386,7 +388,7 @@ void drawTerritoryLabel(const TerritoryLabel& label){
 }
 
 //clasificacion (por pixeles conquistados)
-void drawLeaderboard(const std::vector<Entity*>& entities,Player* player,int screenWidth){
+void drawLeaderboard(const Match& game, const std::vector<entt::entity>& entities,entt::entity player,int screenWidth){
     
     (void)screenWidth;
 
@@ -401,17 +403,17 @@ void drawLeaderboard(const std::vector<Entity*>& entities,Player* player,int scr
     constexpr float headerH = 24.0f;
     constexpr float padding = 8.0f;
     constexpr std::size_t maxRows = 5;
-    std::vector<Entity*> ranking = entities;
+    std::vector<entt::entity> ranking = entities;
 
     //se ordena por esas celdas 
-    std::sort(ranking.begin(), ranking.end(),[](Entity* a, Entity* b){
-        if (a->getCellCount() != b->getCellCount())
-            return a->getCellCount() > b->getCellCount();
+    std::sort(ranking.begin(), ranking.end(),[&game](entt::entity a, entt::entity b){
+        if (game.cellCount(a) != game.cellCount(b))
+            return game.cellCount(a) > game.cellCount(b);
 
-        return a->getName() < b->getName();
+        return game.info(a).name < game.info(b).name;
     });
 
-    std::vector<Entity*> rows;
+    std::vector<entt::entity> rows;
     rows.reserve(maxRows + 1);
 
     for (std::size_t i = 0; i < ranking.size() && i < maxRows; ++i){
@@ -437,7 +439,7 @@ void drawLeaderboard(const std::vector<Entity*>& entities,Player* player,int scr
 
     float rowY = panelY + padding + headerH;
 
-    for (Entity* entity : rows){
+    for (entt::entity entity : rows){
         const auto it = std::find(ranking.begin(), ranking.end(), entity);
         const int rank =static_cast<int>(std::distance(ranking.begin(), it)) + 1;
         const bool isFirst = rank == 1;
@@ -470,7 +472,7 @@ void drawLeaderboard(const std::vector<Entity*>& entities,Player* player,int scr
 
         const Color textColor = readableTextColor(rowColor);
         DrawText(TextFormat("%d", rank),static_cast<int>(row.x + 4.0f),static_cast<int>(row.y + 4.0f),14, textColor);
-        DrawRectangle(static_cast<int>(row.x + 26.0f),static_cast<int>(row.y + 7.0f),10, 10, entity->getColor());
+        DrawRectangle(static_cast<int>(row.x + 26.0f),static_cast<int>(row.y + 7.0f),10, 10, game.info(entity).color);
 
         float nameX = row.x + 42.0f;
 
@@ -479,8 +481,8 @@ void drawLeaderboard(const std::vector<Entity*>& entities,Player* player,int scr
             nameX += 23.0f;
         }
 
-        DrawText(entity->getName().c_str(),static_cast<int>(nameX),static_cast<int>(row.y + 4.0f),15, textColor);
-        const char* points = TextFormat("%zu", entity->getCellCount());
+        DrawText(game.info(entity).name.c_str(),static_cast<int>(nameX),static_cast<int>(row.y + 4.0f),15, textColor);
+        const char* points = TextFormat("%zu", game.cellCount(entity));
         DrawText(points,static_cast<int>(row.x + row.width - 4.0f- MeasureText(points, 14)),static_cast<int>(row.y + 4.0f),14, textColor);
         rowY += rowH;
     }
@@ -877,7 +879,7 @@ void MainGameState::handleInput()
         return;
     }
 
-    if(game.getWinner() != nullptr) {
+    if(game.getWinner() != entt::null) {
         if (GetCharPressed() != 0) {
             this->state_machine->add_state(std::make_unique<MenuState>(), true);
         }
@@ -893,7 +895,7 @@ void MainGameState::handleInput()
         return;
     }
 
-    if (IsKeyPressed(KEY_P) && !context_menu.isOpen() && game.getWinner() == nullptr)
+    if (IsKeyPressed(KEY_P) && !context_menu.isOpen() && game.getWinner() == entt::null)
     {
         show_pause = true;
         pause_selected = 0;
@@ -902,7 +904,7 @@ void MainGameState::handleInput()
         return;
     }
 
-    if (IsKeyPressed(KEY_Q) && !context_menu.isOpen() && game.getWinner() == nullptr)
+    if (IsKeyPressed(KEY_Q) && !context_menu.isOpen() && game.getWinner() == entt::null)
     {
         show_quit_confirm = true;
         quit_selected = 1;
@@ -996,21 +998,21 @@ void MainGameState::handleInput()
         const int row = index / width;
 
         const TerritoryCell& cell = game.getMap().getCell(column, row);
-        Entity* targetEntity = cell.owner;
-        Player* player = game.getPlayer();
+        entt::entity targetEntity = cell.owner;
+        entt::entity player = game.getPlayer();
         const AllianceManager& alliances = game.getAlliances();
 
-        const bool alreadyAllied =targetEntity != nullptr && alliances.areAllied(player, targetEntity);
-        const bool pending =targetEntity != nullptr && alliances.hasPendingFrom(player, targetEntity);
-        const float cooldown =targetEntity != nullptr? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
-        const bool canAlly =targetEntity != nullptr&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
+        const bool alreadyAllied =targetEntity != entt::null && alliances.areAllied(player, targetEntity);
+        const bool pending =targetEntity != entt::null && alliances.hasPendingFrom(player, targetEntity);
+        const float cooldown =targetEntity != entt::null? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
+        const bool canAlly =targetEntity != entt::null&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
 
         //la donacion es lo mismo destinado al ataque
-        const std::size_t donadorTroops = player->getTroops();
+        const std::size_t donadorTroops = game.troops(player);
         const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donadorTroops)* attack_percent / 100.0f);
 
         const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
-        const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
+        const bool canDonate =cell.owner != entt::null && cell.owner != player&& donadorTroops > 1 && donation > 0;
         const bool canAttackByBoat = context_boat_available;
 
         const ContextMenu::Action action =context_menu.handleInput(canAttack, canAttackByBoat, canDonate, canAlly);
@@ -1053,8 +1055,8 @@ void MainGameState::handleInput()
         }
 
         //para la tierra normal nos expandimos solo con el click
-        if (cell.owner == nullptr){
-            Player* player = game.getPlayer();
+        if (cell.owner == entt::null){
+            entt::entity player = game.getPlayer();
 
             const bool sameLandmass =
                 game.isNeutralLandReachableByLand(player, column, row);
@@ -1093,7 +1095,7 @@ void MainGameState::handleInput()
 bool MainGameState::playerHasNeutralFrontier() const
 {
     const Map& map = game.getMap();
-    const Entity* player = game.getPlayer();
+    entt::entity player = game.getPlayer();
 
     const int width = static_cast<int>(map.getWidth());
     const int height = static_cast<int>(map.getHeight());
@@ -1101,7 +1103,7 @@ bool MainGameState::playerHasNeutralFrontier() const
     const int dx[4] = { 0, 0, -1, 1 };
     const int dy[4] = { -1, 1, 0, 0 };
 
-    for (const auto& cell : player->getFrontier()){
+    for (const auto& cell : game.frontier(player)){
         for (int i = 0; i < 4; ++i){
             const int nx = cell.first + dx[i];
             const int ny = cell.second + dy[i];
@@ -1112,7 +1114,7 @@ bool MainGameState::playerHasNeutralFrontier() const
 
             const TerritoryCell& neighbor = map.getCell(nx, ny);
 
-            if (!neighbor.isWater && neighbor.owner == nullptr){
+            if (!neighbor.isWater && neighbor.owner == entt::null){
                 return true;
             }
         }
@@ -1121,14 +1123,14 @@ bool MainGameState::playerHasNeutralFrontier() const
     return false;
 }
 
-bool MainGameState::playerIsAdjacentTo(Entity* enemy) const
+bool MainGameState::playerIsAdjacentTo(entt::entity enemy) const
 {
-    if (enemy == nullptr) {
+    if (enemy == entt::null) {
         return false;
     }
 
     const Map& map = game.getMap();
-    const Entity* player = game.getPlayer();
+    entt::entity player = game.getPlayer();
 
     const int width = static_cast<int>(map.getWidth());
     const int height = static_cast<int>(map.getHeight());
@@ -1136,7 +1138,7 @@ bool MainGameState::playerIsAdjacentTo(Entity* enemy) const
     const int dx[4] = { 0, 0, -1, 1 };
     const int dy[4] = { -1, 1, 0, 0 };
 
-    for (const auto& cell : player->getFrontier()){
+    for (const auto& cell : game.frontier(player)){
         for (int i = 0; i < 4; ++i){
             const int nx = cell.first + dx[i];
             const int ny = cell.second + dy[i];
@@ -1165,14 +1167,14 @@ bool MainGameState::isCellAttackable(int column, int row) const
     }
 
     const TerritoryCell& cell = map.getCell(column, row);
-    const Entity* player = game.getPlayer();
+    entt::entity player = game.getPlayer();
 
     if (cell.isWater || cell.owner == player){
         return false;
     }
 
     //tierra
-    if (cell.owner == nullptr){
+    if (cell.owner == entt::null){
         return playerHasNeutralFrontier();
     }
 
@@ -1193,16 +1195,16 @@ void MainGameState::executeContextDonation(){
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
 
-    Player* donador = game.getPlayer();
-    Entity* receiver = cell.owner;
+    entt::entity donador = game.getPlayer();
+    entt::entity receiver = cell.owner;
 
-    if (receiver == nullptr || receiver == donador) {
+    if (receiver == entt::null || receiver == donador) {
         context_menu.close();
         return;
     }
 
     //la cantidad donada es la misma destinada al ataque
-    const std::size_t donadorTroops = donador->getTroops();
+    const std::size_t donadorTroops = game.troops(donador);
     const std::size_t amount = static_cast<std::size_t>(static_cast<float>(donadorTroops)* attack_percent / 100.0f);
 
     //con una tropa no se puede donar para no morir
@@ -1211,9 +1213,9 @@ void MainGameState::executeContextDonation(){
         return;
     }
 
-    donador->setTroops(donador->getTroops() - amount);
+    game.setTroops(donador, game.troops(donador) - amount);
     //no se limita al máximo ni se redondea
-    receiver->setTroops(receiver->getTroops() + amount);
+    game.setTroops(receiver, game.troops(receiver) + amount);
     context_menu.close();
 }
 
@@ -1230,10 +1232,10 @@ void MainGameState::executeContextAlliance(){
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
 
-    Player* player = game.getPlayer();
-    Entity* target = cell.owner;
+    entt::entity player = game.getPlayer();
+    entt::entity target = cell.owner;
 
-    if (target == nullptr || target == player) {
+    if (target == entt::null || target == player) {
         context_menu.close();
         return;
     }
@@ -1246,7 +1248,7 @@ void MainGameState::executeContextAlliance(){
         game.getTime() + 1.0f);
 
     if (sent) {
-        showAllianceToast("Solicitud enviada a " + target->getName());
+        showAllianceToast("Solicitud enviada a " + game.info(target).name);
     }
 
     context_menu.close();
@@ -1308,8 +1310,8 @@ void MainGameState::updateAlliancePanelLayout(){
 }
 
 bool MainGameState::handleAlliancePanelInput(){
-    Player* player = game.getPlayer();
-    Entity* requester = nullptr;
+    entt::entity player = game.getPlayer();
+    entt::entity requester = entt::null;
     float expiresAt = 0.0f;
 
     if (!game.getAlliances().firstPendingTo(player, requester, expiresAt)){
@@ -1326,13 +1328,13 @@ bool MainGameState::handleAlliancePanelInput(){
 
     if (CheckCollisionPointRec(mouse, alliance_accept_rect)){
         game.getAlliances().accept(player, requester, game.getTime());
-        showAllianceToast("Alianza aceptada con " + requester->getName());
+        showAllianceToast("Alianza aceptada con " + game.info(requester).name);
         return true;
     }
 
     if (CheckCollisionPointRec(mouse, alliance_reject_rect)){
         game.getAlliances().reject(player, requester, game.getTime());
-        showAllianceToast("Alianza rechazada con " + requester->getName());
+        showAllianceToast("Alianza rechazada con " + game.info(requester).name);
         return true;
     }
 
@@ -1379,8 +1381,8 @@ void MainGameState::renderZoomButtons(){
 
 void MainGameState::renderAlliancePanel()
 {
-    Player* player = game.getPlayer();
-    Entity* requester = nullptr;
+    entt::entity player = game.getPlayer();
+    entt::entity requester = entt::null;
     float expiresAt = 0.0f;
 
     if (!game.getAlliances().firstPendingTo(player, requester, expiresAt)){
@@ -1400,7 +1402,7 @@ void MainGameState::renderAlliancePanel()
     DrawRectangleRoundedLines(alliance_panel_rect, 0.08f, 8, GRAY);
 
     //texto del panel
-    DrawText(requester->getName().c_str(),static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 10.0f),18, RAYWHITE);
+    DrawText(game.info(requester).name.c_str(),static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 10.0f),18, RAYWHITE);
     DrawText("quiere aliarse contigo",static_cast<int>(alliance_panel_rect.x + 14.0f),static_cast<int>(alliance_panel_rect.y + 30.0f),14, LIGHTGRAY);
     DrawText(TextFormat("%.0f s", remaining),static_cast<int>(alliance_panel_rect.x + alliance_panel_rect.width - 52.0f),static_cast<int>(alliance_panel_rect.y + 30.0f),14, LIGHTGRAY);
 
@@ -1490,12 +1492,12 @@ void MainGameState::executeContextBoat(){
     }
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
-    Player* player = game.getPlayer();
+    entt::entity player = game.getPlayer();
     const unsigned long boatTroops = static_cast<unsigned long>(
-        static_cast<float>(player->getTroops())
+        static_cast<float>(game.troops(player))
         * static_cast<float>(attack_percent) / 100.0f);
 
-    const bool launched = cell.owner != nullptr
+    const bool launched = cell.owner != entt::null
         ? game.spawnBoat(player, cell.owner, boatTroops)
         : game.spawnBoatToNeutral(player, column, row, boatTroops);
 
@@ -1530,11 +1532,11 @@ void MainGameState::executeContextAttack()
     const float ratio = static_cast<float>(attack_percent) / 100.0f;
 
     //si ya hay un ataque en curso se cancela
-    if (!game.getPlayer()->getTarget().isNone()){
+    if (!game.attack(game.getPlayer()).target.isNone()){
         game.cancelPlayerAttack();
     }
 
-    if (cell.owner == nullptr){
+    if (cell.owner == entt::null){
         game.setPlayerTarget(Target::land(), ratio);
         AudioManager::play(Sfx::Attack);
     }
@@ -1554,18 +1556,18 @@ void MainGameState::update(float deltaTime)
     if (game.isOver()) game_over_timer += deltaTime;
 
     //avisosde alianza que se generan en el main
-    std::vector<Game::AllianceEvent> events;
+    std::vector<Match::AllianceEvent> events;
     game.takeAllianceEvents(events);
 
-    for (const Game::AllianceEvent& event : events){
+    for (const Match::AllianceEvent& event : events){
         switch (event.type){
-            case Game::AllianceEvent::Type::Accepted:
+            case Match::AllianceEvent::Type::Accepted:
                 showAllianceToast(event.otherName + " ha aceptado la alianza");
                 break;
-            case Game::AllianceEvent::Type::Rejected:
+            case Match::AllianceEvent::Type::Rejected:
                 showAllianceToast(event.otherName + " ha rechazado la alianza");
                 break;
-            case Game::AllianceEvent::Type::Broken:
+            case Match::AllianceEvent::Type::Broken:
                 showAllianceToast("Alianza rota con " + event.otherName);
                 break;
         }
@@ -1581,7 +1583,7 @@ void MainGameState::update(float deltaTime)
         if (game.isOver()) {
             AudioManager::play(Sfx::GameOver);
             end_sound_played = true;
-        } else if (game.getWinner() != nullptr) {
+        } else if (game.getWinner() != entt::null) {
             AudioManager::play(Sfx::Winner);
             end_sound_played = true;
         }
@@ -1596,14 +1598,14 @@ void MainGameState::render()
     const int screenWidth = GetScreenWidth();
     const int screenHeight = GetScreenHeight();
     const Map& map = game.getMap();
-    Player* player = game.getPlayer();
-    //Bot* bot = (Bot* )game.getEntities()[1];
+    entt::entity player = game.getPlayer();
+    //entt::entity bot = (entt::entity )game.getNations()[1];
     const bool gameOver = game.isOver();
     const auto winner = game.getWinner();
     renderMap();
 
     {
-        const std::vector<Entity*> entities = game.getEntities();
+        const std::vector<entt::entity> entities = game.getNations();
         // Las estadísticas (centroide/tamaño de etiqueta) solo se recalculan si el
         // mapa ha cambiado y como mucho cada STATS_REFRESH segundos.
         static StatsCache cache;
@@ -1616,31 +1618,31 @@ void MainGameState::render()
             cache.version = game.getMapVersion();
             cache.time = now;
         }
-        const std::unordered_map<Entity*, TerritoryStats>& stats = cache.stats;
+        const std::unordered_map<entt::entity, TerritoryStats>& stats = cache.stats;
 
-        Entity* leader = nullptr;
+        entt::entity leader = entt::null;
         if (!entities.empty()){
             leader = *std::max_element(
                 entities.begin(),
                 entities.end(),
-                [](Entity* a, Entity* b)
+                [this](entt::entity a, entt::entity b)
                 {
-                    if (a->getCellCount() != b->getCellCount()){
-                        return a->getCellCount() < b->getCellCount();
+                    if (game.cellCount(a) != game.cellCount(b)){
+                        return game.cellCount(a) < game.cellCount(b);
                     }
 
-                    return a->getName() > b->getName();
+                    return game.info(a).name > game.info(b).name;
                 });
         }
 
         std::vector<TerritoryLabel> labels;
         labels.reserve(entities.size());
         const TerritoryStats empty;
-        for (Entity* entity : entities){
+        for (entt::entity entity : entities){
             const auto it = stats.find(entity);
             const bool isAlly = game.getAlliances().areAllied(player, entity);
-            const bool isLeader =leader != nullptr && entity == leader && entity->getCellCount() > 0;
-            labels.push_back(buildLabel(
+            const bool isLeader =leader != entt::null && entity == leader && game.cellCount(entity) > 0;
+            labels.push_back(buildLabel(game, 
                 map,
                 entity,
                 it != stats.end() ? it->second : empty,
@@ -1677,7 +1679,7 @@ void MainGameState::render()
             int cx = previewIdx % map.getWidth();
             int cy = previewIdx / map.getWidth();
 
-            Color previewColor = player->getColor();
+            Color previewColor = game.info(player).color;
             previewColor.a = 150;
 
             BeginMode2D(map_camera);
@@ -1688,7 +1690,7 @@ void MainGameState::render()
                     if (px >= 0 && px < map.getWidth() && py >= 0 && py < map.getHeight()) {
                         const TerritoryCell& cell = map.getCell(px, py);
 
-                        if (!cell.isWater && cell.owner == nullptr) {
+                        if (!cell.isWater && cell.owner == entt::null) {
                             const Rectangle cellBounds{
                                 static_cast<float>(px),
                                 static_cast<float>(py),
@@ -1726,18 +1728,18 @@ void MainGameState::render()
     }
 
     if (game.getPhase() == GamePhase::PLAYING) {
-        const std::vector<Entity*> entities = game.getEntities();
+        const std::vector<entt::entity> entities = game.getNations();
         const std::size_t bots =entities.empty() ? 0 : entities.size() - 1;
         const std::size_t humans = entities.size() - bots;
         const std::size_t landCells = game.getLandCellCount();
-        const float playerPercent =landCells == 0? 0.0f: 100.0f * static_cast<float>(player->getCellCount())/ static_cast<float>(landCells);
+        const float playerPercent =landCells == 0? 0.0f: 100.0f * static_cast<float>(game.cellCount(player))/ static_cast<float>(landCells);
         const float interest = game.getInterest(player) * 100.0f;
-        drawLeaderboard(entities, player, screenWidth);
+        drawLeaderboard(game, entities, player, screenWidth);
         drawMatchStats(humans, bots, playerPercent, interest, screenWidth);
 
         const Rectangle slider = getAttackSliderBounds();
         const float sliderRatio = static_cast<float>(attack_percent) / 100.0f;
-        const Color playerColor = player->getColor();
+        const Color playerColor = game.info(player).color;
 
         DrawRectangleRounded(slider, 0.5f, 8, Color{24, 29, 36, 255});
         if (sliderRatio > 0.0f)
@@ -1753,7 +1755,7 @@ void MainGameState::render()
                 slider.height * 0.62f, RAYWHITE);
 
         const std::size_t attackTroops = static_cast<std::size_t>(
-            static_cast<float>(player->getTroops()) * sliderRatio);
+            static_cast<float>(game.troops(player)) * sliderRatio);
         const char* sliderLabel = TextFormat("%d%% (%d)", attack_percent,
                                             static_cast<int>(attackTroops));
 
@@ -1773,7 +1775,7 @@ void MainGameState::render()
     }
 
    
-    if (game.getPhase() == GamePhase::PLAYING && !gameOver && winner == nullptr && context_menu.isOpen()){
+    if (game.getPhase() == GamePhase::PLAYING && !gameOver && winner == entt::null && context_menu.isOpen()){
         const int index = context_menu.getCellIndex();
         const int width = static_cast<int>(map.getWidth());
         const int column = index % width;
@@ -1781,15 +1783,15 @@ void MainGameState::render()
 
         if (column >= 0 && row >= 0 && column < static_cast<int>(map.getWidth()) && row < static_cast<int>(map.getHeight())){
             const TerritoryCell& cell = map.getCell(column, row);
-            Entity* targetEntity = cell.owner;
-            std::string title =(targetEntity == nullptr) ? "Tierra": targetEntity->getName();
+            entt::entity targetEntity = cell.owner;
+            std::string title =(targetEntity == entt::null) ? "Tierra": game.info(targetEntity).name;
 
             const AllianceManager& alliances = game.getAlliances();
-            const bool alreadyAllied =targetEntity != nullptr && alliances.areAllied(player, targetEntity);
-            const bool pending =targetEntity != nullptr && alliances.hasPendingFrom(player, targetEntity);
-            const float cooldown =targetEntity != nullptr? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
+            const bool alreadyAllied =targetEntity != entt::null && alliances.areAllied(player, targetEntity);
+            const bool pending =targetEntity != entt::null && alliances.hasPendingFrom(player, targetEntity);
+            const float cooldown =targetEntity != entt::null? alliances.cooldownRemaining(player, targetEntity, game.getTime()): 0.0f;
 
-            const bool canAlly =targetEntity != nullptr&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
+            const bool canAlly =targetEntity != entt::null&& targetEntity != player&& !alreadyAllied&& !pending&& cooldown <= 0.0f;
 
             std::string allyLabel = "Alianza";
             if (alreadyAllied) {
@@ -1802,19 +1804,19 @@ void MainGameState::render()
                 allyLabel = TextFormat("Espera %d s", static_cast<int>(std::ceil(cooldown)));
             }
 
-            const std::size_t donadorTroops = player->getTroops();
+            const std::size_t donadorTroops = game.troops(player);
             const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donadorTroops)* attack_percent / 100.0f);
             //con una tropa no se puede donar para no morir
-            const bool canDonate =cell.owner != nullptr && cell.owner != player&& donadorTroops > 1 && donation > 0;
+            const bool canDonate =cell.owner != entt::null && cell.owner != player&& donadorTroops > 1 && donation > 0;
             const bool canAttack =(attack_percent > 0) && isCellAttackable(column, row);
-            const int attackTroops = static_cast<int>(static_cast<float>(player->getTroops()) * attack_percent / 100.0f);
+            const int attackTroops = static_cast<int>(static_cast<float>(game.troops(player)) * attack_percent / 100.0f);
             const bool canAttackByBoat = context_boat_available;
             context_menu.render(title.c_str(),attack_percent,attackTroops,canAttack,canAttackByBoat,canDonate ? static_cast<int>(donation) : 0,canAlly, allyLabel.c_str());
         }
     }
 
     renderAlliancePanel();
-    if (!gameOver && winner == nullptr) {
+    if (!gameOver && winner == entt::null) {
         renderZoomButtons();
         renderKeyHints();
     }
@@ -1843,9 +1845,9 @@ void MainGameState::render()
                      screenHeight / 2 + 70, 26, RAYWHITE);
         }
     }
-    else if(winner != nullptr){
+    else if(winner != entt::null){
         DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.68f));
-        const auto result = TextFormat("GANADOR: %s", winner->getName().c_str());
+        const auto result = TextFormat("GANADOR: %s", game.info(winner).name.c_str());
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
         DrawText(result, (screenWidth - MeasureText(result, 54)) / 2,
                  screenHeight / 2 - 60, 54, GOLD);
@@ -1905,7 +1907,7 @@ void MainGameState::renderMap()
                     static_cast<std::size_t>(row) * map.getWidth()
                     + static_cast<std::size_t>(column);
 
-                DrawRectangle(column, row, 1, 1, cellColor(cells[index]));
+                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
             }
         }
         EndTextureMode();
@@ -1921,7 +1923,7 @@ void MainGameState::renderMap()
             {
                 const int column = static_cast<int>(index % map.getWidth());
                 const int row = static_cast<int>(index / map.getWidth());
-                DrawRectangle(column, row, 1, 1, cellColor(cells[index]));
+                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
             }
             EndTextureMode();
             changed_cells_buffer.clear();
@@ -1942,11 +1944,11 @@ void MainGameState::renderMap()
         0.0f,
         WHITE);
 
-    for (Entity* entity : game.getEntities()){
-        const Color base = entity->getColor();
+    for (entt::entity entity : game.getNations()){
+        const Color base = game.info(entity).color;
         const Color border{static_cast<unsigned char>(base.r * 0.75f), static_cast<unsigned char>(base.g * 0.75f), static_cast<unsigned char>(base.b * 0.75f), 255};
 
-        for (const auto& cell : entity->getFrontier()){
+        for (const auto& cell : game.frontier(entity)){
             if (map.getCell(cell.first, cell.second).owner != entity) {
                 continue;
             }
@@ -1955,14 +1957,14 @@ void MainGameState::renderMap()
     }
 
     for (const auto& boat : game.getBoats()) {
-        drawBoat(*boat);
+        drawBoat(game, boat);
     }
     EndMode2D();
 
     // El texto se dibuja en espacio de pantalla para que su tamaño coincida
     // con el del sprite después del zoom de la cámara.
     for (const auto& boat : game.getBoats()) {
-        drawBoatTroops(*boat, map_camera);
+        drawBoatTroops(boat, map_camera);
     }
 }
 

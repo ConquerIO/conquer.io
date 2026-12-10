@@ -1,6 +1,6 @@
 #pragma once
 #include "app/GameState.hpp"
-#include "match/Game.hpp"
+#include "match/Match.hpp"
 #include "config/GameConfig.hpp"
 #include "render/DebugOverlay.hpp"
 #include "ui/ContextMenu.hpp"
@@ -35,7 +35,7 @@ class MainGameState : public GameState
         Camera2D buildMapCamera() const;
         void renderMap();
 
-        Game game;
+        Match game;
         Camera2D map_camera{};
         RenderTexture2D map_texture{};
         bool map_texture_ready = false;
@@ -57,7 +57,7 @@ class MainGameState : public GameState
         //funciones aux para el menu
         bool isCellAttackable(int column, int row) const;
         bool playerHasNeutralFrontier() const;
-        bool playerIsAdjacentTo(Entity* enemy) const;
+        bool playerIsAdjacentTo(entt::entity enemy) const;
         void executeContextAttack();
         void executeContextBoat();
         void executeContextDonation();

@@ -7,10 +7,6 @@ constexpr int NEIGHBOR_X[4] = { 0, 0, -1, 1 };
 constexpr int NEIGHBOR_Y[4] = { -1, 1, 0, 0 };
 }
 
-WaterPathfinder::WaterPathfinder(const Map& map) : map(map)
-{
-}
-
 void WaterPathfinder::invalidate()
 {
     cachedTo = {-1, -1};
@@ -24,21 +20,21 @@ bool WaterPathfinder::isWaterCell(Cell cell) const
 
     const auto x = static_cast<std::size_t>(cell.first);
     const auto y = static_cast<std::size_t>(cell.second);
-    if (x >= map.getWidth() || y >= map.getHeight()) return false;
+    if (x >= map->getWidth() || y >= map->getHeight()) return false;
 
-    return map.getCell(x, y).isWater;
+    return map->getCell(x, y).isWater;
 }
 
 int WaterPathfinder::indexOf(Cell cell) const
 {
-    return cell.second * static_cast<int>(map.getWidth()) + cell.first;
+    return cell.second * static_cast<int>(map->getWidth()) + cell.first;
 }
 
 bool WaterPathfinder::buildDistanceField(Cell to)
 {
     if (!isWaterCell(to)) return false;
 
-    const std::size_t cellCount = map.getWidth() * map.getHeight();
+    const std::size_t cellCount = map->getWidth() * map->getHeight();
     if (cachedTo == to && dist.size() == cellCount && !next.empty()) {
         return true;
     }
@@ -47,8 +43,8 @@ bool WaterPathfinder::buildDistanceField(Cell to)
     next.assign(cellCount, -1);
     cachedTo = to;
 
-    const int width = static_cast<int>(map.getWidth());
-    const int height = static_cast<int>(map.getHeight());
+    const int width = static_cast<int>(map->getWidth());
+    const int height = static_cast<int>(map->getHeight());
 
     std::vector<int> queue;
     queue.reserve(cellCount);
@@ -69,7 +65,7 @@ bool WaterPathfinder::buildDistanceField(Cell to)
 
             const auto ux = static_cast<std::size_t>(nx);
             const auto uy = static_cast<std::size_t>(ny);
-            if (!map.getCell(ux, uy).isWater) continue;
+            if (!map->getCell(ux, uy).isWater) continue;
 
             const int neighbor = indexOf({nx, ny});
             if (dist[neighbor] != -1) continue;
@@ -84,13 +80,13 @@ bool WaterPathfinder::buildDistanceField(Cell to)
 }
 
 bool WaterPathfinder::buildDistanceFieldMulti(const std::vector<Cell>& targets){
-    const std::size_t cellCount = map.getWidth() * map.getHeight();
+    const std::size_t cellCount = map->getWidth() * map->getHeight();
     dist.assign(cellCount, -1);
     next.assign(cellCount, -1);
     cachedTo = {-1, -1};
 
-    const int width = static_cast<int>(map.getWidth());
-    const int height = static_cast<int>(map.getHeight());
+    const int width = static_cast<int>(map->getWidth());
+    const int height = static_cast<int>(map->getHeight());
 
     std::vector<int> queue;
     queue.reserve(cellCount);
@@ -119,7 +115,7 @@ bool WaterPathfinder::buildDistanceFieldMulti(const std::vector<Cell>& targets){
 
             const auto ux = static_cast<std::size_t>(nx);
             const auto uy = static_cast<std::size_t>(ny);
-            if (!map.getCell(ux, uy).isWater) continue;
+            if (!map->getCell(ux, uy).isWater) continue;
 
             const int neighbor = indexOf({nx, ny});
             if (dist[neighbor] != -1) continue;
@@ -133,8 +129,9 @@ bool WaterPathfinder::buildDistanceFieldMulti(const std::vector<Cell>& targets){
     return true;
 }
 
-WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
+WaterPathfinder::Route WaterPathfinder::findRoute(const Map& queryMap, Cell from, Cell to, Cell boat)
 {
+    map = &queryMap;
     Route route;
     if (!buildDistanceField(to)) return route;
     if (!isWaterCell(from)) return route;
@@ -145,7 +142,7 @@ WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
     route.exists = true;
     route.distance = dist[fromIndex];
 
-    const int width = static_cast<int>(map.getWidth());
+    const int width = static_cast<int>(map->getWidth());
     const int toIndex = indexOf(to);
 
     route.path.reserve(static_cast<std::size_t>(route.distance) + 1);
@@ -173,12 +170,13 @@ WaterPathfinder::Route WaterPathfinder::findRoute(Cell from, Cell to, Cell boat)
     return route;
 }
 
-WaterPathfinder::Route WaterPathfinder::findRouteFromAny(const std::vector<Cell>& fromCells,const std::vector<Cell>& toCells){
+WaterPathfinder::Route WaterPathfinder::findRouteFromAny(const Map& queryMap, const std::vector<Cell>& fromCells,const std::vector<Cell>& toCells){
+    map = &queryMap;
     Route route;
     if (fromCells.empty() || toCells.empty()) return route;
     if (!buildDistanceFieldMulti(toCells)) return route;
 
-    const int width = static_cast<int>(map.getWidth());
+    const int width = static_cast<int>(map->getWidth());
     int bestSource = -1;
 
     for (const Cell& from : fromCells) {

@@ -1,8 +1,8 @@
 #pragma once
-#include "match/Entity.hpp"
+#include <entt/entt.hpp>
 
 struct TerritoryCell
 {
-    Entity* owner = nullptr;
+    entt::entity owner = entt::null; // entt::null = tierra neutral
     bool isWater;
 };

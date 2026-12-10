@@ -1,8 +1,8 @@
-#include "match/Boat.hpp"
+#include "ecs/components/game/Boat.hpp"
 #include <cmath>
 #include <utility>
 
-Boat::Boat(Entity* owner, std::vector<Vector2> path, Target assault_target,
+Boat::Boat(entt::entity owner, std::vector<Vector2> path, Target assault_target,
            unsigned long troops)
     : owner(owner),
       assault_target(assault_target),

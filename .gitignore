@@ -48,7 +48,7 @@
 # Ide files
 .vscode
 
-game
+/game
 # Estado de ImGui (UI de debug)
 imgui.ini
 

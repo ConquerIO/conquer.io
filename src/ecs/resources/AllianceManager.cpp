@@ -1,5 +1,5 @@
-#include "match/AllianceManager.hpp"
-#include "match/Entity.hpp"
+#include "ecs/resources/AllianceManager.hpp"
+#include "ecs/components/game/Nation.hpp"
 
 #include <algorithm>
 
@@ -8,7 +8,8 @@ namespace{
     constexpr float REJECT_COOLDOWN = 30.0f;
 }
 
-void AllianceManager::reset(std::size_t entityCount){
+void AllianceManager::reset(const entt::registry& registry, std::size_t entityCount){
+    this->registry = &registry;
     n = entityCount;
     const std::size_t size = n * n;
 
@@ -17,40 +18,48 @@ void AllianceManager::reset(std::size_t entityCount){
     requests.assign(size, RequestSlot{});
 }
 
-std::size_t AllianceManager::index(const Entity* a, const Entity* b) const{
-    return a->getId() * n + b->getId();
+std::size_t AllianceManager::index(entt::entity a, entt::entity b) const{
+    return idOf(a) * n + idOf(b);
 }
 
-bool AllianceManager::valid(const Entity* entity) const{
-    return entity != nullptr && entity->getId() < n;
+std::size_t AllianceManager::idOf(entt::entity entity) const{
+    return registry->get<NationIndex>(entity).value;
 }
 
-bool AllianceManager::areAllied(const Entity* a, const Entity* b) const{
+bool AllianceManager::valid(entt::entity entity) const{
+    if (registry == nullptr || entity == entt::null || !registry->valid(entity)) {
+        return false;
+    }
+    const NationIndex* nation = registry->try_get<NationIndex>(entity);
+    return nation != nullptr && nation->value < n;
+}
+
+bool AllianceManager::areAllied(entt::entity a, entt::entity b) const{
     if (!valid(a) || !valid(b) || a == b) {
         return false;
     }
     return allied[index(a, b)] != 0;
 }
 
-bool AllianceManager::hasPendingFrom(const Entity* from, const Entity* to) const{
+bool AllianceManager::hasPendingFrom(entt::entity from, entt::entity to) const{
     if (!valid(from) || !valid(to) || from == to) {
         return false;
     }
     return requests[index(from, to)].active;
 }
 
-bool AllianceManager::hasPendingTo(const Entity* to, const Entity* from) const{
+bool AllianceManager::hasPendingTo(entt::entity to, entt::entity from) const{
     return hasPendingFrom(from, to);
 }
 
-float AllianceManager::cooldownRemaining(const Entity* a, const Entity* b, float now) const{
+float AllianceManager::cooldownRemaining(entt::entity a, entt::entity b, float now) const{
     if (!valid(a) || !valid(b) || a == b) {
         return 0.0f;
     }
     return std::max(0.0f, cooldownUntil[index(a, b)] - now);
 }
 
-bool AllianceManager::canRequest(const Entity* from, const Entity* to, float now) const{
+bool AllianceManager::canRequest(entt::entity from, entt::entity to, float now) const{
     if (!valid(from) || !valid(to) || from == to) {
         return false;
     }
@@ -67,7 +76,7 @@ bool AllianceManager::canRequest(const Entity* from, const Entity* to, float now
     return true;
 }
 
-bool AllianceManager::sendRequest(Entity* from, Entity* to, float now, float respondAt){
+bool AllianceManager::sendRequest(entt::entity from, entt::entity to, float now, float respondAt){
     if (!canRequest(from, to, now)) return false;
 
     //si ya te ha enviado el otro una solicitud antes, vamos a hacer como que si se la envias es como aceptarla
@@ -86,7 +95,7 @@ bool AllianceManager::sendRequest(Entity* from, Entity* to, float now, float res
     return true;
 }
 
-bool AllianceManager::accept(Entity* receiver, Entity* requester, float now){
+bool AllianceManager::accept(entt::entity receiver, entt::entity requester, float now){
     (void)now;
 
     if (!valid(receiver) || !valid(requester) || receiver == requester){
@@ -110,7 +119,7 @@ bool AllianceManager::accept(Entity* receiver, Entity* requester, float now){
     return true;
 }
 
-void AllianceManager::reject(Entity* receiver, Entity* requester, float now){
+void AllianceManager::reject(entt::entity receiver, entt::entity requester, float now){
     if (!valid(receiver) || !valid(requester) || receiver == requester){
         return;
     }
@@ -120,7 +129,7 @@ void AllianceManager::reject(Entity* receiver, Entity* requester, float now){
     setCooldown(receiver, requester, now + REJECT_COOLDOWN);
 }
 
-void AllianceManager::breakAlliance(Entity* a, Entity* b){
+void AllianceManager::breakAlliance(entt::entity a, entt::entity b){
     if (!valid(a) || !valid(b) || a == b) {
         return;
     }
@@ -141,23 +150,23 @@ void AllianceManager::update(float now){
             continue;
         }
 
-        Entity* from = slot.from;
-        Entity* to = slot.to;
+        entt::entity from = slot.from;
+        entt::entity to = slot.to;
 
         slot = RequestSlot{};
 
-        if (from != nullptr && to != nullptr){
+        if (from != entt::null && to != entt::null){
             setCooldown(from, to, now + REJECT_COOLDOWN);
         }
     }
 }
 
-void AllianceManager::removeEntity(Entity* entity){
+void AllianceManager::removeEntity(entt::entity entity){
     if (!valid(entity)) {
         return;
     }
 
-    const std::size_t id = entity->getId();
+    const std::size_t id = idOf(entity);
 
     for (std::size_t i = 0; i < n; ++i){
         const std::size_t a = id * n + i;
@@ -174,12 +183,12 @@ void AllianceManager::removeEntity(Entity* entity){
     }
 }
 
-std::size_t AllianceManager::countAllies(const Entity* entity) const{
+std::size_t AllianceManager::countAllies(entt::entity entity) const{
     if (!valid(entity)) {
         return 0;
     }
 
-    const std::size_t id = entity->getId();
+    const std::size_t id = idOf(entity);
     std::size_t count = 0;
 
     for (std::size_t i = 0; i < n; ++i){
@@ -191,12 +200,12 @@ std::size_t AllianceManager::countAllies(const Entity* entity) const{
     return count;
 }
 
-std::size_t AllianceManager::countPendingTo(const Entity* target) const{
+std::size_t AllianceManager::countPendingTo(entt::entity target) const{
     if (!valid(target)) {
         return 0;
     }
 
-    const std::size_t targetId = target->getId();
+    const std::size_t targetId = idOf(target);
     std::size_t count = 0;
 
     for (std::size_t fromId = 0; fromId < n; ++fromId){
@@ -208,12 +217,12 @@ std::size_t AllianceManager::countPendingTo(const Entity* target) const{
     return count;
 }
 
-std::size_t AllianceManager::countPendingFrom(const Entity* from) const{
+std::size_t AllianceManager::countPendingFrom(entt::entity from) const{
     if (!valid(from)) {
         return 0;
     }
 
-    const std::size_t fromId = from->getId();
+    const std::size_t fromId = idOf(from);
     std::size_t count = 0;
 
     for (std::size_t toId = 0; toId < n; ++toId){
@@ -225,12 +234,12 @@ std::size_t AllianceManager::countPendingFrom(const Entity* from) const{
     return count;
 }
 
-bool AllianceManager::firstPendingTo(const Entity* target, Entity*& outFrom,  float& outExpiresAt) const{
+bool AllianceManager::firstPendingTo(entt::entity target, entt::entity& outFrom,  float& outExpiresAt) const{
     if (!valid(target)) {
         return false;
     }
 
-    const std::size_t targetId = target->getId();
+    const std::size_t targetId = idOf(target);
     const RequestSlot* best = nullptr;
 
     for (std::size_t fromId = 0; fromId < n; ++fromId){
@@ -258,7 +267,7 @@ void AllianceManager::clearRequest(std::size_t i){
     requests[i] = RequestSlot{};
 }
 
-void AllianceManager::setCooldown(Entity* a, Entity* b, float until){
+void AllianceManager::setCooldown(entt::entity a, entt::entity b, float until){
     if (!valid(a) || !valid(b)){
         return;
     }

@@ -49,8 +49,8 @@ SRCS  := $(shell find $(SRC_DIR) -name '*.cpp') \
 OBJS  := $(SRCS:%.cpp=$(BUILD_DIR)/%.o)
 DEPS  := $(OBJS:.o=.d)
 
-# Includes: src/ y cada carpeta de vendor/.
-INCS    := -I $(SRC_DIR) $(addprefix -I ,$(patsubst %/,%,$(wildcard vendor/*/)))
+# Includes: src/ y cada carpeta de vendor/ (como cabeceras de sistema: sin warnings de terceros).
+INCS    := -I $(SRC_DIR) $(addprefix -isystem ,$(patsubst %/,%,$(wildcard vendor/*/)))
 LDFLAGS := $(addprefix -L ,$(LIBDIRS))
 
 # ---- Reglas -----------------------------------------------------------------

@@ -1,8 +1,7 @@
 #include "render/DebugOverlay.hpp"
 
-#include "match/Game.hpp"
+#include "match/Match.hpp"
 #include "config/GameConfig.hpp"
-#include "match/Player.hpp"
 #include "world/TerritoryCell.hpp"
 
 #include <raylib.h>
@@ -89,7 +88,7 @@ std::string difficultyName(BotDifficulty difficulty)
 }
 
 //para la etiqueta del nombre de donde atacas
-std::string targetName(const Target& target)
+std::string targetName(const Match& game, const Target& target)
 {
     if (target.isNone()) {
         return "ninguno";
@@ -98,8 +97,8 @@ std::string targetName(const Target& target)
         return "tierra";
     }
 
-    Entity* entity = target.getEntity();
-    return entity != nullptr ? format("enemigo: %s", entity->getName().c_str()) : std::string("enemigo");
+    entt::entity entity = target.getEntity();
+    return entity != entt::null ? format("enemigo: %s", game.info(entity).name.c_str()) : std::string("enemigo");
 }
 
 //version GL
@@ -201,7 +200,7 @@ void kvColor(const char* label, const char* id, Color color)
 }
 
 //dibuja la pantalla con los dos paneles
-void DebugOverlay::draw(const Game& game, const GameConfig& config, float deltaTime)
+void DebugOverlay::draw(const Match& game, const GameConfig& config, float deltaTime)
 {
     fps_history[fps_head] = static_cast<float>(GetFPS());
     fps_head = (fps_head + 1) % FPS_HISTORY;
@@ -216,18 +215,18 @@ void DebugOverlay::draw(const Game& game, const GameConfig& config, float deltaT
 }
 
 //dibuja el panel de la partida
-void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
+void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
 {
     const Map& map = game.getMap();
-    Player* player = game.getPlayer();
-    const std::vector<Entity*> entities = game.getEntities();
+    entt::entity player = game.getPlayer();
+    const std::vector<entt::entity> entities = game.getNations();
     const MapType map_type = config.map_type;
     const std::string map_file = config.map_filename;
 
     std::size_t land_cells = 0;
     std::size_t water_cells = 0;
     std::size_t neutral_cells = 0;
-    std::unordered_map<Entity*, std::size_t> owned_cells;
+    std::unordered_map<entt::entity, std::size_t> owned_cells;
     owned_cells.reserve(entities.size());
 
 
@@ -242,7 +241,7 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
 
         ++land_cells;
 
-        if (cell.owner == nullptr)
+        if (cell.owner == entt::null)
         {
             ++neutral_cells;
             continue;
@@ -262,7 +261,7 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
     const std::size_t eliminated_bots =
         initial_bots > alive_bots ? initial_bots - alive_bots : 0;
 
-    const float next_tick = std::max(0.0f, Game::TICK_INTERVAL - game.getTickTimer());
+    const float next_tick = std::max(0.0f, Match::TICK_INTERVAL - game.getTickTimer());
 
     beginPanel("##debug_game", ImVec2(PANEL_MARGIN, PANEL_MARGIN),GAME_PANEL_WIDTH);
 
@@ -286,13 +285,13 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
                                  difficultyName(config.difficulty).c_str()));
 
     section("JUGADOR");
-    kv("Nombre", player->getName());
-    kvColor("Color", "##player_color", player->getColor());
+    kv("Nombre", game.info(player).name);
+    kvColor("Color", "##player_color", game.info(player).color);
     kv("Tropas", format("%zu  (fuel %zu)",
-                        player->getTroops(), player->getAttackFuel()));
-    kv("Objetivo", targetName(player->getTarget()));
+                        game.troops(player), game.attack(player).fuel));
+    kv("Objetivo", targetName(game, game.attack(player).target));
     kv("Celdas / frontera", format("%zu / %zu",
-                                   player_cells, player->getFrontier().size()));
+                                   player_cells, game.frontier(player).size()));
 
     section("ALIANZAS");
     {
@@ -303,9 +302,9 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
         kv("Solicitudes enviadas", format("%zu", alliances.countPendingFrom(player)));
 
         float cooldown = 0.0f;
-        const Target& target = player->getTarget();
+        const Target& target = game.attack(player).target;
 
-        if (target.isEnemy() && target.getEntity() != nullptr){
+        if (target.isEnemy() && target.getEntity() != entt::null){
             cooldown = alliances.cooldownRemaining(player, target.getEntity(), game.getTime());
         }
 
@@ -322,20 +321,20 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
         const std::size_t shown = std::min<std::size_t>(alive_bots, MAX_BOTS_SHOWN);
         for (std::size_t i = 0; i < shown; ++i)
         {
-            Entity* bot = entities[i + 1];
+            entt::entity bot = entities[i + 1];
             const std::string label = format("Bot %zu", i + 1);
             const std::string id = format("##bot_color_%zu", i);
 
             ImGui::TextDisabled("%s", label.c_str());
             ImGui::SameLine(LABEL_WIDTH);
-            ImGui::ColorButton(id.c_str(), toImVec4(bot->getColor()),
+            ImGui::ColorButton(id.c_str(), toImVec4(game.info(bot).color),
                                ImGuiColorEditFlags_NoTooltip
                                | ImGuiColorEditFlags_NoDragDrop,
                                ImVec2(14.0f, 14.0f));
             ImGui::SameLine();
             const auto bot_cells = owned_cells.find(bot);
             //t es tropas, c es celdas
-            ImGui::Text("%zu t · %zu c", bot->getTroops(),bot_cells != owned_cells.end() ? bot_cells->second : 0);
+            ImGui::Text("%zu t · %zu c", game.troops(bot),bot_cells != owned_cells.end() ? bot_cells->second : 0);
         }
 
         //si no caben se indica que hay mas 
@@ -361,19 +360,19 @@ void DebugOverlay::drawGamePanel(const Game& game, const GameConfig& config)
     {
         kv("Resultado", "GAME OVER");
     }
-    else if (game.getWinner() != nullptr)
+    else if (game.getWinner() != entt::null)
     {
-        kv("Ganador", game.getWinner()->getName());
+        kv("Ganador", game.info(game.getWinner()).name);
     }
 
     endPanel();
 }
 
 //dibuja el panel de rendimiento
-void DebugOverlay::drawTechPanel(const Game& game)
+void DebugOverlay::drawTechPanel(const Match& game)
 {
     const Map& map = game.getMap();
-    const std::vector<Entity*> entities = game.getEntities();
+    const std::vector<entt::entity> entities = game.getNations();
 
     const ImGuiIO& io = ImGui::GetIO();
     const float x = std::max(PANEL_MARGIN,
@@ -423,9 +422,9 @@ void DebugOverlay::drawTechPanel(const Game& game)
 
     section("MAPA (DEBUG)");
     std::size_t frontier_total = 0;
-    for (Entity* entity : entities)
+    for (entt::entity entity : entities)
     {
-        frontier_total += entity->getFrontier().size();
+        frontier_total += game.frontier(entity).size();
     }
     kv("Celdas", format("%zu", map.getCells().size()));
     kv("Memoria celdas",

@@ -1,12 +1,24 @@
 set(CONQUER_SOURCES
     app/GameState.cpp
     app/StateMachine.cpp
-    match/AllianceManager.cpp
-    match/Boat.cpp
-    match/Bot.cpp
-    match/Entity.cpp
-    match/Game.cpp
-    match/Player.cpp
+    ecs/components/game/Boat.cpp
+    ecs/factories/NationFactory.cpp
+    ecs/queries/NationQueries.cpp
+    ecs/queries/TerritoryQueries.cpp
+    ecs/queries/WaterQueries.cpp
+    ecs/resources/AllianceManager.cpp
+    ecs/systems/game/AllianceSystem.cpp
+    ecs/systems/game/BoatSystem.cpp
+    ecs/systems/game/BotAISystem.cpp
+    ecs/systems/game/CombatActions.cpp
+    ecs/systems/game/DeathSystem.cpp
+    ecs/systems/game/ExpansionSystem.cpp
+    ecs/systems/game/NavalAssaultSystem.cpp
+    ecs/systems/game/PlayerAttackSystem.cpp
+    ecs/systems/game/SpawnSystem.cpp
+    ecs/systems/game/TroopGrowthSystem.cpp
+    ecs/systems/game/VictorySystem.cpp
+    match/Match.cpp
     render/DebugOverlay.cpp
     services/AppSettings.cpp
     services/AudioManager.cpp
@@ -29,6 +41,10 @@ add_library(conquer_core STATIC ${CONQUER_SOURCES})
 
 target_include_directories(conquer_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+# Cabeceras de terceros (raylib, EnTT, spdlog) como de sistema: sin sus warnings.
+target_include_directories(conquer_core SYSTEM PUBLIC
     "${PROJECT_SOURCE_DIR}/vendor/include"
 )
 
