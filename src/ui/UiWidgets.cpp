@@ -1,5 +1,5 @@
-#include "UiWidgets.hpp"
-#include "system/AudioManager.hpp"
+#include "ui/UiWidgets.hpp"
+#include "services/AudioManager.hpp"
 #include <algorithm>
 #include <cmath>
 

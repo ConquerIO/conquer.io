@@ -1,6 +1,6 @@
 #include "ui/UiSprites.hpp"
-#include "system/ResourceManager.hpp"
-#include "system/Logger.hpp"
+#include "services/ResourceManager.hpp"
+#include "services/Logger.hpp"
 #include <filesystem>
 #include <raylib.h>
 #include <string>

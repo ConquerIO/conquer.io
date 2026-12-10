@@ -1,5 +1,5 @@
-#include <StateMachine.hpp>
-#include <MenuState.hpp>
+#include "app/StateMachine.hpp"
+#include "states/MenuState.hpp"
 #include <raylib.h>
 #include <algorithm>
 #include <memory>
@@ -12,9 +12,9 @@
 #endif
 #include "rlImGui.h"
 #include "imgui.h"
-#include "system/Logger.hpp"
-#include "system/ResourceManager.hpp"
-#include "system/AudioManager.hpp"
+#include "services/Logger.hpp"
+#include "services/ResourceManager.hpp"
+#include "services/AudioManager.hpp"
 
 void initializeRandomSeed(){
     std::srand(

@@ -1,27 +1,27 @@
 set(CONQUER_SOURCES
-    AllianceManager.cpp
-    Boat.cpp
-    Bot.cpp
-    ContextMenu.cpp
-    DebugOverlay.cpp
-    Entity.cpp
-    Game.cpp
-    GameState.cpp
-    MainGameState.cpp
-    Map.cpp
-    MapGenerator.cpp
-    MenuState.cpp
-    Player.cpp
-    StateMachine.cpp
-    SystemStats.cpp
-    WaterPathfinder.cpp
-    system/AppSettings.cpp
-    system/AudioManager.cpp
-    system/Logger.cpp
-    system/ResourceManager.cpp
+    app/GameState.cpp
+    app/StateMachine.cpp
+    match/AllianceManager.cpp
+    match/Boat.cpp
+    match/Bot.cpp
+    match/Entity.cpp
+    match/Game.cpp
+    match/Player.cpp
+    render/DebugOverlay.cpp
+    services/AppSettings.cpp
+    services/AudioManager.cpp
+    services/Logger.cpp
+    services/ResourceManager.cpp
+    services/SystemStats.cpp
+    states/MainGameState.cpp
+    states/MenuState.cpp
+    ui/ContextMenu.cpp
     ui/UiLayout.cpp
     ui/UiSprites.cpp
     ui/UiWidgets.cpp
+    world/Map.cpp
+    world/MapGenerator.cpp
+    world/WaterPathfinder.cpp
 )
 
 
