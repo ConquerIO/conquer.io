@@ -5,6 +5,7 @@
 #   make run            # compila y ejecuta
 #   make clean          # borra objetos y binario
 #   make ARCH=arm64     # fuerza la arquitectura (x86 | arm64)
+#   make VERIFY=1       # activa la verificación de contadores de celdas (pruebas)
 #   make -j$(nproc)     # compila en paralelo
 #   make web            # versión web con Emscripten (ver sección Web)
 #   make web-serve      # compila la versión web y la sirve en localhost
@@ -25,6 +26,13 @@ CCACHE := $(shell which ccache 2>/dev/null)
 CXX      := $(CCACHE) g++
 CXXFLAGS := -std=c++17 -O3 -Wall
 DEFS     := -DNO_FONT_AWESOME
+
+# make VERIFY=1: compara en cada frame los contadores de celdas de cada nación
+# con un recorrido completo del mapa (lento, solo para pruebas). Al activarlo o
+# desactivarlo hay que hacer make clean para recompilar con la nueva opción.
+ifeq ($(VERIFY),1)
+  DEFS += -DCONQUER_VERIFY_COUNTS
+endif
 LIBS     := -lraylib -lGL -lm -lpthread -lrt -lX11
 
 # ---- Arquitectura -----------------------------------------------------------

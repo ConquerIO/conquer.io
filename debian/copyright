@@ -26,6 +26,10 @@ Files: vendor/include/spdlog/*
 Copyright: 2015-present Gabi Melman and spdlog contributors
 License: MIT
 
+Files: vendor/include/entt/*
+Copyright: 2017-2023 Michele Caini, author of EnTT
+License: MIT
+
 Files: debian/*
 Copyright: 2026 israelizqdo
 License: MIT

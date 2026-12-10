@@ -47,6 +47,13 @@ set(CONQUER_SOURCES
 
 add_library(conquer_core STATIC ${CONQUER_SOURCES})
 
+# -DCONQUER_VERIFY_COUNTS=ON: compara en cada frame los contadores de celdas
+# con un recorrido completo del mapa (lento, solo para pruebas).
+option(CONQUER_VERIFY_COUNTS "Verifica los contadores de celdas en cada frame" OFF)
+if(CONQUER_VERIFY_COUNTS)
+    target_compile_definitions(conquer_core PUBLIC CONQUER_VERIFY_COUNTS)
+endif()
+
 target_include_directories(conquer_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
