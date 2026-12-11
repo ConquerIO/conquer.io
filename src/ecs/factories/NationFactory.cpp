@@ -4,6 +4,7 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "ecs/resources/Random.hpp"
+#include "world/Map.hpp"
 #include "ecs/systems/game/BotAISystem.hpp"
 
 namespace nation_factory {
@@ -20,6 +21,11 @@ entt::entity createNation(entt::registry& registry, std::string name, Color colo
     registry.emplace<Frontier>(entity);
     registry.emplace<Coast>(entity);
     registry.emplace<RegionPresence>(entity);
+
+    const Map& map = registry.ctx().get<Map>();
+    TerritoryShape& shape = registry.emplace<TerritoryShape>(entity);
+    shape.rowCells.assign(map.getHeight(), 0);
+    shape.columnCells.assign(map.getWidth(), 0);
     registry.emplace<Attack>(entity);
     return entity;
 }

@@ -4,6 +4,8 @@
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/queries/TerritoryQueries.hpp"
 #include <unordered_map>
+#include <limits>
+#include <algorithm>
 #include "ecs/queries/WaterQueries.hpp"
 #include "ecs/resources/Random.hpp"
 #include "services/AppSettings.hpp"
@@ -236,11 +238,17 @@ void Match::verifyCellCounts() const {
         std::size_t scanned = 0;
         std::unordered_map<int, int> coast;
         std::unordered_map<int, int> presence;
+        std::int64_t columnSum = 0, rowSum = 0;
+        int minColumn = std::numeric_limits<int>::max(), maxColumn = std::numeric_limits<int>::min();
+        int minRow = std::numeric_limits<int>::max(), maxRow = std::numeric_limits<int>::min();
         for (int y = 0; y < rows; ++y) {
             for (int x = 0; x < columns; ++x) {
                 if (map.getCell(x, y).owner != entity) continue;
                 ++scanned;
                 ++presence[topology.regionAt(x, y)];
+                columnSum += x; rowSum += y;
+                minColumn = std::min(minColumn, x); maxColumn = std::max(maxColumn, x);
+                minRow = std::min(minRow, y); maxRow = std::max(maxRow, y);
                 for (int i = 0; i < 4; ++i) {
                     const int nx = x + territory::NEIGHBOR_X[i];
                     const int ny = y + territory::NEIGHBOR_Y[i];
@@ -263,6 +271,12 @@ void Match::verifyCellCounts() const {
         for (const auto& [index, count] : coast) {
             const auto it = cached.find(index);
             if (it == cached.end() || it->second != count) { coastOk = false; break; }
+        }
+        const TerritoryShape& shape = reg.get<TerritoryShape>(entity);
+        if (static_cast<std::size_t>(shape.cells) != scanned || shape.columnSum != columnSum || shape.rowSum != rowSum
+            || shape.minColumn != minColumn || shape.maxColumn != maxColumn || shape.minRow != minRow || shape.maxRow != maxRow) {
+            ++errors;
+            Logger::error(("VERIFY: forma del territorio de " + info(entity).name + " no cuadra").c_str());
         }
         if (presence != reg.get<RegionPresence>(entity).cells) {
             ++errors;

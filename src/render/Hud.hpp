@@ -32,11 +32,13 @@ public:
     void drawAttackSlider(const Match& game, Rectangle slider, int attackPercent) const;
     void drawEndScreen(const Match& game, float gameOverTimer, int screenWidth, int screenHeight) const;
 
+    // Última celda ancla de la etiqueta de una nación y el centroide con el que se calculó.
+    struct LabelAnchor {
+        int centroid = -1;
+        int anchor = -1;
+    };
+
 private:
-    // Las estadísticas (centroide/tamaño de etiqueta) solo se recalculan si el
-    // mapa ha cambiado y como mucho cada STATS_REFRESH segundos.
-    std::unordered_map<entt::entity, TerritoryStats> cache_stats;
-    unsigned cache_generation = ~0u;
-    unsigned cache_version = ~0u;
-    double cache_time = 0.0;
+    std::unordered_map<entt::entity, LabelAnchor> anchors;
+    unsigned anchors_generation = ~0u;
 };

@@ -59,10 +59,12 @@ void clampToBounds(Rectangle& rect, const Rectangle& bounds){
     }
 }
 
-bool findOwnedCellNear(const Map& map, entt::entity owner,int startColumn, int startRow, int& outColumn, int& outRow){
-    const int columns = static_cast<int>(map.getWidth());
-    const int rows = static_cast<int>(map.getHeight());
-    const int maxRadius = std::max(columns, rows);
+// Celda propia más cercana a (startColumn, startRow), buscando en espiral solo
+// dentro de la caja del territorio (fuera no puede haber celdas de `owner`).
+bool findOwnedCellNear(const Map& map, entt::entity owner, const TerritoryStats& box,
+                       int startColumn, int startRow, int& outColumn, int& outRow){
+    const int maxRadius = std::max({std::abs(startColumn - box.minColumn), std::abs(box.maxColumn - startColumn),
+                                    std::abs(startRow - box.minRow), std::abs(box.maxRow - startRow)});
 
     for (int radius = 0; radius <= maxRadius; ++radius)
     {
@@ -75,7 +77,7 @@ bool findOwnedCellNear(const Map& map, entt::entity owner,int startColumn, int s
                 }
                 const int column = startColumn + deltaColumn;
                 const int row = startRow + deltaRow;
-                if (column < 0 || row < 0 || column >= columns || row >= rows) {
+                if (column < box.minColumn || row < box.minRow || column > box.maxColumn || row > box.maxRow) {
                     continue;
                 }
 
@@ -92,38 +94,12 @@ bool findOwnedCellNear(const Map& map, entt::entity owner,int startColumn, int s
     return false;
 }
 
-std::unordered_map<entt::entity, TerritoryStats> collectTerritoryStats(
-    const Map& map, const std::vector<entt::entity>& entities){
-    std::unordered_map<entt::entity, TerritoryStats> stats;
-    stats.reserve(entities.size());
-
-    for (std::size_t row = 0; row < map.getHeight(); ++row){
-        for (std::size_t column = 0; column < map.getWidth(); ++column){
-            entt::entity owner = map.getCell(column, row).owner;
-            if (owner == entt::null) {
-                continue;
-            }
-
-            //saca las coordenadas para calcular el centroide
-            TerritoryStats& s = stats[owner];
-            s.minColumn = std::min(s.minColumn, static_cast<int>(column));
-            s.maxColumn = std::max(s.maxColumn, static_cast<int>(column));
-            s.minRow = std::min(s.minRow, static_cast<int>(row));
-            s.maxRow = std::max(s.maxRow, static_cast<int>(row));
-            s.columnSum += static_cast<double>(column);
-            s.rowSum += static_cast<double>(row);
-            ++s.cells;
-        }
-    }
-    return stats;
-}
 
 
-constexpr double STATS_REFRESH = 0.1;
 
 
 //esta lo que haces es ir calculando el tamaño del territiorio para ajustar el texto cada vez que se aumenta o disminuye el territorio
-TerritoryLabel buildLabel(const Match& game, const Map& map, entt::entity owner, const TerritoryStats& stats, const Camera2D& camera, bool isAlly, bool isLeader){
+TerritoryLabel buildLabel(const Match& game, const Map& map, entt::entity owner, const TerritoryStats& stats, const Camera2D& camera, bool isAlly, bool isLeader, Hud::LabelAnchor& cached){
     TerritoryLabel label;
     label.owner = owner;
     label.color = game.info(owner).color;
@@ -142,9 +118,20 @@ TerritoryLabel buildLabel(const Match& game, const Map& map, entt::entity owner,
     int anchorColumn = centroidColumn;
     int anchorRow = centroidRow;
 
-    //si no es del owner se busca la mas proxima
+    //si no es del owner se busca la mas proxima; el resultado se reutiliza
+    //mientras el centroide no cambie de celda y el ancla siga siendo suya
     if (map.getCell(static_cast<std::size_t>(anchorColumn), static_cast<std::size_t>(anchorRow)).owner != owner){
-        findOwnedCellNear(map, owner, centroidColumn, centroidRow, anchorColumn, anchorRow);
+        const int width = static_cast<int>(map.getWidth());
+        const int centroid = centroidRow * width + centroidColumn;
+        if (cached.centroid == centroid && cached.anchor >= 0
+            && map.getCellFromIndex(static_cast<std::size_t>(cached.anchor)).owner == owner) {
+            anchorColumn = cached.anchor % width;
+            anchorRow = cached.anchor / width;
+        } else {
+            findOwnedCellNear(map, owner, stats, centroidColumn, centroidRow, anchorColumn, anchorRow);
+            cached.centroid = centroid;
+            cached.anchor = anchorRow * width + anchorColumn;
+        }
     }
     const Vector2 boxTopLeft = GetWorldToScreen2D(
         Vector2{static_cast<float>(stats.minColumn), static_cast<float>(stats.minRow)}, camera);
@@ -484,18 +471,12 @@ void Hud::drawTerritoryLabels(const Match& game, const Camera2D& camera, int scr
     const entt::entity player = game.getPlayer();
 
     const std::vector<entt::entity> entities = game.getNations();
-    // Las estadísticas (centroide/tamaño de etiqueta) solo se recalculan si el
-    // mapa ha cambiado y como mucho cada STATS_REFRESH segundos.
-    const double now = GetTime();
-    if (cache_generation != game.getMapGeneration()
-        || (cache_version != game.getMapVersion() && now - cache_time >= STATS_REFRESH))
-    {
-        cache_stats = collectTerritoryStats(map, entities);
-        cache_generation = game.getMapGeneration();
-        cache_version = game.getMapVersion();
-        cache_time = now;
+
+    // Una partida nueva reutiliza ids de entidad: las anclas guardadas no valen
+    if (anchors_generation != game.getMapGeneration()) {
+        anchors.clear();
+        anchors_generation = game.getMapGeneration();
     }
-    const std::unordered_map<entt::entity, TerritoryStats>& stats = cache_stats;
 
     entt::entity leader = entt::null;
     if (!entities.empty()){
@@ -514,18 +495,28 @@ void Hud::drawTerritoryLabels(const Match& game, const Camera2D& camera, int scr
 
     std::vector<TerritoryLabel> labels;
     labels.reserve(entities.size());
-    const TerritoryStats empty;
     for (entt::entity entity : entities){
-        const auto it = stats.find(entity);
+        // Caja y centroide del territorio, mantenidos al cambiar cada celda
+        const TerritoryShape& shape = game.registry().get<TerritoryShape>(entity);
+        TerritoryStats stats;
+        stats.cells = static_cast<std::size_t>(shape.cells);
+        stats.columnSum = static_cast<double>(shape.columnSum);
+        stats.rowSum = static_cast<double>(shape.rowSum);
+        stats.minColumn = shape.minColumn;
+        stats.maxColumn = shape.maxColumn;
+        stats.minRow = shape.minRow;
+        stats.maxRow = shape.maxRow;
+
         const bool isAlly = game.getAlliances().areAllied(player, entity);
         const bool isLeader =leader != entt::null && entity == leader && game.cellCount(entity) > 0;
         labels.push_back(buildLabel(game, 
             map,
             entity,
-            it != stats.end() ? it->second : empty,
+            stats,
             camera,
             isAlly,
-            isLeader
+            isLeader,
+            anchors[entity]
         ));
     }
 

@@ -8,7 +8,8 @@ namespace ownership {
 /*
     Da la celda (x, y) a `newOwner` y mantiene coherente todo lo que depende
     del dueño: los contadores Territory del dueño anterior y del nuevo, la
-    costa (Coast) y la presencia por región (RegionPresence) de ambos, las
+    costa (Coast), la presencia por región (RegionPresence) y la forma
+    (TerritoryShape) de ambos, las
     celdas neutrales de la región (MapTopology) y la lista de celdas a
     repintar (MapChanges).
     Devuelve el dueño anterior (entt::null si era neutral).

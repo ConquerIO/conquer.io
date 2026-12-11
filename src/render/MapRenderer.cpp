@@ -1,5 +1,6 @@
 #include "render/MapRenderer.hpp"
 #include "ecs/components/game/Boat.hpp"
+#include "ecs/queries/TerritoryQueries.hpp"
 #include "services/ResourceManager.hpp"
 #include "ui/UiSprites.hpp"
 #include <algorithm>
@@ -8,11 +9,17 @@
 namespace
 {
 
-Color cellColor(const Match& game, const TerritoryCell& cell)
+// Color de la celda (x, y) en la textura del mapa: agua, tierra neutral, el
+// color de su dueño o, si es frontera de su territorio, ese color oscurecido.
+Color cellColor(const Match& game, const Map& map, int x, int y)
 {
-    if (cell.owner != entt::null) return game.info(cell.owner).color;
-    if (cell.owner == entt::null && cell.isWater) return Color{0,0,0,255};
-    return Color{55, 63, 73, 255};
+    const TerritoryCell& cell = map.getCell(x, y);
+    if (cell.owner == entt::null) return cell.isWater ? Color{0, 0, 0, 255} : Color{55, 63, 73, 255};
+
+    const Color base = game.info(cell.owner).color;
+    if (!territory::isFrontierCell(map, x, y, cell.owner)) return base;
+    return Color{static_cast<unsigned char>(base.r * 0.75f), static_cast<unsigned char>(base.g * 0.75f),
+                 static_cast<unsigned char>(base.b * 0.75f), 255};
 }
 
 void drawBoat(const Match& game, const Boat& boat, const Position& boatPosition)
@@ -74,7 +81,6 @@ void MapRenderer::draw(Match& game, const Camera2D& camera)
     const Map& map = game.getMap();
     const int columns = static_cast<int>(map.getWidth());
     const int rows = static_cast<int>(map.getHeight());
-    const std::vector<TerritoryCell>& cells = map.getCells();
 
     const bool requires_rebuild = !ready
         || texture.texture.width != columns
@@ -101,27 +107,41 @@ void MapRenderer::draw(Match& game, const Camera2D& camera)
         {
             for (int column = 0; column < columns; ++column)
             {
-                const std::size_t index =
-                    static_cast<std::size_t>(row) * map.getWidth()
-                    + static_cast<std::size_t>(column);
-
-                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
+                DrawRectangle(column, row, 1, 1, cellColor(game, map, column, row));
             }
         }
         EndTextureMode();
     }
     else
     {
-        // Solo se repintan las celdas que Match ha marcado como cambiadas
+        // Solo se repintan las celdas que Match ha marcado como cambiadas y sus
+        // vecinas, que pueden haber dejado de ser frontera (o haber pasado a serlo)
         game.takeChangedCells(changed_cells);
         if (!changed_cells.empty())
         {
-            BeginTextureMode(texture);
+            repaint_cells.clear();
             for (const std::size_t index : changed_cells)
             {
                 const int column = static_cast<int>(index % map.getWidth());
                 const int row = static_cast<int>(index / map.getWidth());
-                DrawRectangle(column, row, 1, 1, cellColor(game, cells[index]));
+                repaint_cells.push_back(static_cast<int>(index));
+                for (int i = 0; i < 4; ++i)
+                {
+                    const int nx = column + territory::NEIGHBOR_X[i];
+                    const int ny = row + territory::NEIGHBOR_Y[i];
+                    if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue;
+                    repaint_cells.push_back(ny * columns + nx);
+                }
+            }
+            std::sort(repaint_cells.begin(), repaint_cells.end());
+            repaint_cells.erase(std::unique(repaint_cells.begin(), repaint_cells.end()), repaint_cells.end());
+
+            BeginTextureMode(texture);
+            for (const int index : repaint_cells)
+            {
+                const int column = index % columns;
+                const int row = index / columns;
+                DrawRectangle(column, row, 1, 1, cellColor(game, map, column, row));
             }
             EndTextureMode();
             changed_cells.clear();
@@ -140,18 +160,6 @@ void MapRenderer::draw(Match& game, const Camera2D& camera)
         Vector2{0.0f, 0.0f},
         0.0f,
         WHITE);
-
-    for (entt::entity entity : game.getNations()){
-        const Color base = game.info(entity).color;
-        const Color border{static_cast<unsigned char>(base.r * 0.75f), static_cast<unsigned char>(base.g * 0.75f), static_cast<unsigned char>(base.b * 0.75f), 255};
-
-        for (const auto& cell : game.frontier(entity)){
-            if (map.getCell(cell.first, cell.second).owner != entity) {
-                continue;
-            }
-            DrawRectangle(cell.first, cell.second, 1, 1, border);
-        }
-    }
 
     const auto boats = game.registry().view<const Boat, const Position>();
     for (auto [entity, boat, position] : boats.each()) {

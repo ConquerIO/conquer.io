@@ -2,6 +2,7 @@
 #include <raylib.h>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <unordered_map>
 #include <string>
 #include <utility>
@@ -44,6 +45,22 @@ struct Coast {
 // nº de celdas). Se mantiene en ownership::transferCell.
 struct RegionPresence {
     std::unordered_map<int, int> cells;
+};
+
+// Forma del territorio: caja que lo contiene y sumas de coordenadas para el
+// centroide (lo usan las etiquetas del HUD). Se mantiene en
+// ownership::transferCell con el número de celdas por fila y columna, para
+// poder encoger la caja sin recorrer el mapa.
+struct TerritoryShape {
+    std::vector<int> rowCells;    // celdas propias en cada fila
+    std::vector<int> columnCells; // celdas propias en cada columna
+    std::int64_t columnSum = 0;
+    std::int64_t rowSum = 0;
+    int cells = 0;
+    int minColumn = std::numeric_limits<int>::max();
+    int maxColumn = std::numeric_limits<int>::min();
+    int minRow = std::numeric_limits<int>::max();
+    int maxRow = std::numeric_limits<int>::min();
 };
 
 // Etiqueta de la nación controlada por el jugador humano.

@@ -3,6 +3,8 @@
 #include "ecs/queries/TerritoryQueries.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "world/MapTopology.hpp"
+#include <algorithm>
+#include <limits>
 
 using territory::NEIGHBOR_X;
 using territory::NEIGHBOR_Y;
@@ -36,6 +38,36 @@ void updateCoast(entt::registry& registry, const Map& map, entt::entity nation, 
     }
 }
 
+// Añade o quita la celda (x, y) de la forma del territorio de `nation`.
+void updateShape(TerritoryShape& shape, int x, int y, int delta)
+{
+    shape.cells += delta;
+    shape.columnSum += static_cast<std::int64_t>(x) * delta;
+    shape.rowSum += static_cast<std::int64_t>(y) * delta;
+    shape.rowCells[static_cast<std::size_t>(y)] += delta;
+    shape.columnCells[static_cast<std::size_t>(x)] += delta;
+
+    if (delta > 0) {
+        shape.minColumn = std::min(shape.minColumn, x);
+        shape.maxColumn = std::max(shape.maxColumn, x);
+        shape.minRow = std::min(shape.minRow, y);
+        shape.maxRow = std::max(shape.maxRow, y);
+        return;
+    }
+
+    if (shape.cells == 0) {
+        shape.minColumn = shape.minRow = std::numeric_limits<int>::max();
+        shape.maxColumn = shape.maxRow = std::numeric_limits<int>::min();
+        return;
+    }
+
+    // Si se ha vaciado una fila o columna del borde, la caja encoge hasta la siguiente ocupada
+    while (shape.rowCells[static_cast<std::size_t>(shape.minRow)] == 0) ++shape.minRow;
+    while (shape.rowCells[static_cast<std::size_t>(shape.maxRow)] == 0) --shape.maxRow;
+    while (shape.columnCells[static_cast<std::size_t>(shape.minColumn)] == 0) ++shape.minColumn;
+    while (shape.columnCells[static_cast<std::size_t>(shape.maxColumn)] == 0) --shape.maxColumn;
+}
+
 }
 
 entt::entity transferCell(entt::registry& registry, Map& map, int x, int y, entt::entity newOwner)
@@ -52,6 +84,8 @@ entt::entity transferCell(entt::registry& registry, Map& map, int x, int y, entt
         if (lost.cells > 0) --lost.cells;
         updateCoast(registry, map, previous, x, y, -1);
 
+        updateShape(registry.get<TerritoryShape>(previous), x, y, -1);
+
         auto& presence = registry.get<RegionPresence>(previous).cells;
         auto it = presence.find(region);
         if (it != presence.end() && --it->second == 0) presence.erase(it);
@@ -65,6 +99,7 @@ entt::entity transferCell(entt::registry& registry, Map& map, int x, int y, entt
         ++registry.get<Territory>(newOwner).cells;
         updateCoast(registry, map, newOwner, x, y, +1);
         ++registry.get<RegionPresence>(newOwner).cells[region];
+        updateShape(registry.get<TerritoryShape>(newOwner), x, y, +1);
     } else {
         ++topology.regions[static_cast<std::size_t>(region)].neutralCells;
     }
