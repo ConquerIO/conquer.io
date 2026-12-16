@@ -1,5 +1,5 @@
-#include <StateMachine.hpp>
-#include <MenuState.hpp>
+#include "app/StateMachine.hpp"
+#include "states/MenuState.hpp"
 #include <raylib.h>
 #include <algorithm>
 #include <memory>
@@ -12,18 +12,26 @@
 #endif
 #include "rlImGui.h"
 #include "imgui.h"
-#include "system/Logger.hpp"
-#include "system/ResourceManager.hpp"
-#include "system/AudioManager.hpp"
+#include "services/Logger.hpp"
+#include "services/ResourceManager.hpp"
+#include "services/AudioManager.hpp"
+#include "services/AppSettings.hpp"
+#include <cstdint>
+#include <string>
 
-void initializeRandomSeed(){
-    std::srand(
-        static_cast<unsigned>(
-            std::chrono::high_resolution_clock::now()
-                .time_since_epoch()
-                .count()
-        )
-    );
+// ./game --seed N: todas las partidas usan esa semilla (para repetir una partida).
+void parseArguments(int argc, char** argv){
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--seed" && i + 1 < argc) {
+            try {
+                AppSettings::fixedSeed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                Logger::info(("Semilla fija: " + std::to_string(*AppSettings::fixedSeed)).c_str());
+            } catch (...) {
+                Logger::error("--seed necesita un número entero");
+            }
+        }
+    }
 }
 
 namespace {
@@ -55,11 +63,9 @@ void frame()
 }
 }
 
-int main()
+int main(int argc, char** argv)
 {
-    Logger::debug("Inicializando seed...");
-    initializeRandomSeed();
-    Logger::debug("Seed inicializada correctamente");
+    parseArguments(argc, argv);
 
     Logger::info("Inicializando ventana (2560x1440)...");
 #ifdef __EMSCRIPTEN__
