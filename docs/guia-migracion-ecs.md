@@ -190,6 +190,39 @@ std::rand() % n;                           // antes
 reg.ctx().get<Random>().index(n);          // ahora (respeta --seed)
 ```
 
+### Operaciones básicas de EnTT
+
+Las llamadas que más se usan, sin comparar con la versión anterior:
+
+```cpp
+// Crear una entidad y darle componentes
+entt::entity e = reg.create();
+reg.emplace<Troops>(e, 100);               // componente con datos
+reg.emplace<PlayerControlled>(e);          // etiqueta (struct vacío)
+
+// Leer y consultar
+Troops& troops = reg.get<Troops>(e);       // falla si no lo tiene
+if (auto* boat = reg.try_get<Boat>(e)) {}  // nullptr si no lo tiene
+bool esJugador = reg.all_of<PlayerControlled>(e);
+
+// Quitar y destruir
+reg.remove<Attack>(e);                     // no falla si no lo tiene
+reg.destroy(e);                            // borra la entidad y todos sus componentes
+
+// Recorrer entidades que tienen varios componentes
+for (auto [e, brain, troops] : reg.view<BotBrain, Troops>().each()) {}
+reg.view<Troops, const Territory>().each(grow);   // con una función: grow(Troops&, const Territory&)
+
+// Recursos globales
+reg.ctx().emplace<MatchState>();           // registrarlo (en el constructor de Match)
+MatchState& state = reg.ctx().get<MatchState>();
+```
+
+Convenciones del proyecto:
+
+- **`const` en las vistas** para los componentes que el sistema solo lee (`view<Troops, const Territory>`). Así se ve de un vistazo qué modifica cada sistema.
+- **Las etiquetas son `struct` vacíos** (`PlayerControlled`, `Hovered`, `Disabled`, `Visible`…). No tienen datos: se ponen con `emplace`, se quitan con `remove` y se consultan con `all_of<>` o metiéndolas en una vista.
+
 ## 6. Cómo añadir una mecánica nueva
 
 1. **Datos**: crea un `struct` en `ecs/components/game/`. Si el dato es global, va en `ecs/resources/` y se registra con `ctx().emplace<>()` en el constructor de `Match`.
@@ -200,6 +233,122 @@ reg.ctx().get<Random>().index(n);          // ahora (respeta --seed)
 6. **UI**: crea los widgets en `GameUiFactory`/`MenuUiFactory` con un `OnClick{acción}` nuevo en el enum `Action` y trata esa acción en el estado.
 
 No hay que tocar el build: tanto el Makefile como el CMake detectan los `.cpp` nuevos.
+
+### Plantilla: un sistema real
+
+`src/ecs/systems/game/TroopGrowthSystem.cpp` es corto y tiene la forma típica de un sistema: lee un recurso de `ctx()`, recorre una vista y modifica componentes.
+
+```cpp
+namespace troop_growth_system {
+
+namespace {
+void grow(Troops& troops, const Territory& territory)
+{
+    const float pixels = static_cast<float>(territory.cells);
+    const float currentTroops = static_cast<float>(troops.value);
+    const float interest = nation::calculateInterest(currentTroops, pixels);
+
+    const double newTroops = currentTroops < 1.0f ? 1.0 : currentTroops * (1.0 + interest);
+    troops.value = static_cast<std::size_t>(newTroops);
+}
+}
+
+void update(entt::registry& registry, float deltaTime)
+{
+    MatchState& state = registry.ctx().get<MatchState>();   // recurso global
+    state.tick_timer += deltaTime;
+
+    while (state.tick_timer >= TICK_INTERVAL)
+    {
+        state.tick_timer -= TICK_INTERVAL;
+
+        registry.view<Troops, const Territory>().each(grow); // todas las naciones
+        boat_system::decay(registry);
+    }
+}
+
+} // namespace troop_growth_system
+```
+
+### Ejemplo completo: fortificaciones
+
+> Este ejemplo es **ilustrativo**: la mecánica no existe en el código. Sirve para ver los pasos anteriores aplicados de principio a fin.
+
+La idea: una nación que lleva un tiempo sin atacar se fortifica y gana resistencia.
+
+**1. Componente** (`ecs/components/game/Fortification.hpp`):
+
+```cpp
+#pragma once
+
+struct Fortification {
+    float timer = 0.0f;   // segundos sin atacar
+    float bonus = 0.0f;   // resistencia extra acumulada
+};
+```
+
+**2. Sistema** (`ecs/systems/game/FortificationSystem.{hpp,cpp}`):
+
+```cpp
+// FortificationSystem.hpp
+#pragma once
+#include <entt/entt.hpp>
+
+namespace fortification_system {
+void update(entt::registry& registry, float deltaTime);
+}
+```
+
+```cpp
+// FortificationSystem.cpp
+#include "ecs/systems/game/FortificationSystem.hpp"
+#include "ecs/components/game/Attack.hpp"
+#include "ecs/components/game/Fortification.hpp"
+#include <algorithm>
+
+namespace fortification_system {
+
+void update(entt::registry& registry, float deltaTime)
+{
+    for (auto [e, fort, attack] : registry.view<Fortification, const Attack>().each())
+    {
+        const bool atacando = !attack.target.isNone();
+        fort.timer = atacando ? 0.0f : fort.timer + deltaTime;
+        fort.bonus = std::min(fort.timer * 0.01f, 0.5f);
+    }
+}
+
+} // namespace fortification_system
+```
+
+**3. Orden** (`Match::update` en `src/match/Match.cpp`), por ejemplo justo después del crecimiento de tropas:
+
+```cpp
+    troop_growth_system::update(reg, deltaTime);
+    fortification_system::update(reg, deltaTime);   // nuevo
+    player_attack_system::update(reg, deltaTime);
+```
+
+**4. Creación**: en `nation_factory::createNation` (`ecs/factories/NationFactory.cpp`), junto al resto de componentes de la nación:
+
+```cpp
+    registry.emplace<Fortification>(entity);
+```
+
+**5. Aviso a la UI (opcional)**: si el jugador debe enterarse cuando está totalmente fortificado, se declara el evento en `Events.hpp`, se encola desde el sistema y el estado se suscribe:
+
+```cpp
+// Events.hpp
+struct NationFortified { entt::entity nation = entt::null; };
+
+// FortificationSystem.cpp
+enqueueEvent(registry, NationFortified{e});
+
+// MainGameState
+match.events().sink<NationFortified>().connect<&MainGameState::onNationFortified>(*this);
+```
+
+Por último, el sistema que calcule la resistencia de la defensa leería `reg.try_get<Fortification>(defensor)` y sumaría su `bonus`.
 
 ## 7. Errores comunes
 
