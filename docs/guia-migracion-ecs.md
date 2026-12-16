@@ -270,85 +270,133 @@ void update(entt::registry& registry, float deltaTime)
 } // namespace troop_growth_system
 ```
 
-### Ejemplo completo: fortificaciones
+### Ejemplo completo: cómo están hechos los barcos
 
-> Este ejemplo es **ilustrativo**: la mecánica no existe en el código. Sirve para ver los pasos anteriores aplicados de principio a fin.
+Los barcos usan todos los pasos anteriores con código que ya está en el juego. Los fragmentos están recortados; el código completo está en los archivos indicados.
 
-La idea: una nación que lleva un tiempo sin atacar se fortifica y gana resistencia.
-
-**1. Componente** (`ecs/components/game/Fortification.hpp`):
+**1. Componentes** (`ecs/components/game/Boat.hpp`). Un barco es una entidad con tres componentes:
 
 ```cpp
-#pragma once
+struct Boat {
+    entt::entity owner = entt::null;
+    Target assault_target;     // nación enemiga o tierra neutral
+    unsigned long troops = 0;  // tropas embarcadas (su propio combustible)
+};
 
-struct Fortification {
-    float timer = 0.0f;   // segundos sin atacar
-    float bonus = 0.0f;   // resistencia extra acumulada
+struct Position { Vector2 value{0.0f, 0.0f}; };
+
+struct Waypoints {
+    std::vector<Vector2> path;
+    std::size_t next = 0;
+    bool arrived() const { return next >= path.size(); }
 };
 ```
 
-**2. Sistema** (`ecs/systems/game/FortificationSystem.{hpp,cpp}`):
+`Position` y `Waypoints` son genéricos y podrían reutilizarse para cualquier cosa que se mueva por una ruta.
+
+**2. Factoría** (`ecs/factories/BoatFactory.cpp`). Se crea la entidad y se le ponen sus componentes:
 
 ```cpp
-// FortificationSystem.hpp
-#pragma once
-#include <entt/entt.hpp>
-
-namespace fortification_system {
-void update(entt::registry& registry, float deltaTime);
+entt::entity createBoat(entt::registry& registry, entt::entity owner, std::vector<Vector2> path,
+                        const Target& target, unsigned long troops)
+{
+    const entt::entity boat = registry.create();
+    registry.emplace<Boat>(boat, owner, target, troops);
+    registry.emplace<Position>(boat, path.empty() ? Vector2{0.0f, 0.0f} : path.front());
+    const std::size_t next = path.empty() ? 0 : 1;
+    registry.emplace<Waypoints>(boat, std::move(path), next);
+    return boat;
 }
 ```
 
+**3. Acción** (`boat_system::spawnBoat` en `ecs/systems/game/BoatSystem.cpp`). Los bots la llaman directamente y el jugador a través de `Match::spawnBoat`. Valida con consultas, modifica componentes de la nación y usa la factoría:
+
 ```cpp
-// FortificationSystem.cpp
-#include "ecs/systems/game/FortificationSystem.hpp"
-#include "ecs/components/game/Attack.hpp"
-#include "ecs/components/game/Fortification.hpp"
-#include <algorithm>
+bool spawnBoat(entt::registry& registry, entt::entity owner, entt::entity destination, unsigned long troops)
+{
+    if (!nation::alive(registry, owner) || !nation::alive(registry, destination) || troops < 1) return false;
 
-namespace fortification_system {
+    const WaterPathfinder::Route route = water::boatRoute(registry, owner, destination);
+    if (!route.exists || route.path.empty()) return false;
 
+    if (!embark(registry, owner, troops)) return false;   // resta de registry.get<Troops>(owner)
+
+    combat::breakAllianceOnAttack(registry, owner, destination);
+    boat_factory::createBoat(registry, owner, toWaypoints(route), Target::enemy(destination), troops);
+    return true;
+}
+```
+
+**4. Sistema por frame** (`boat_system::update`). Recorre los barcos con una vista (`Boat` es `const` porque aquí solo se lee):
+
+```cpp
 void update(entt::registry& registry, float deltaTime)
 {
-    for (auto [e, fort, attack] : registry.view<Fortification, const Attack>().each())
-    {
-        const bool atacando = !attack.target.isNone();
-        fort.timer = atacando ? 0.0f : fort.timer + deltaTime;
-        fort.bonus = std::min(fort.timer * 0.01f, 0.5f);
+    std::vector<entt::entity> lost;
+    std::vector<entt::entity> arrived;
+
+    for (auto [entity, boat, position, route] : registry.view<const Boat, Position, Waypoints>().each()) {
+        const bool ownerAlive = nation::alive(registry, boat.owner);
+        const bool targetAlive = !boat.assault_target.isEnemy()
+            || nation::alive(registry, boat.assault_target.getEntity());
+
+        if (!ownerAlive || !targetAlive) {
+            lost.push_back(entity);
+            continue;
+        }
+
+        move(position, route, deltaTime);
+        if (route.arrived()) arrived.push_back(entity);
     }
+
+    registry.destroy(lost.begin(), lost.end());
+    // ... (paso 5)
 }
-
-} // namespace fortification_system
 ```
 
-**3. Orden** (`Match::update` en `src/match/Match.cpp`), por ejemplo justo después del crecimiento de tropas:
+El patrón importante: **dentro del bucle solo se apuntan las entidades** en `lost` y `arrived`. Se destruyen después, porque destruir mientras se recorre una vista la invalida.
+
+**5. Una entidad que cambia de forma.** Cuando un barco llega, sus tropas siguen luchando como desembarco. No se le cambian los componentes al barco: se crea otra entidad con `NavalAssault` y el barco se destruye.
 
 ```cpp
-    troop_growth_system::update(reg, deltaTime);
-    fortification_system::update(reg, deltaTime);   // nuevo
-    player_attack_system::update(reg, deltaTime);
+    for (entt::entity entity : arrived) {
+        const Boat boat = registry.get<Boat>(entity);   // copia, no referencia
+        const Vector2 landing = registry.get<Waypoints>(entity).destination();
+        naval_assault_system::start(registry, boat, landing);   // crea la entidad NavalAssault
+        registry.destroy(entity);
+    }
 ```
 
-**4. Creación**: en `nation_factory::createNation` (`ecs/factories/NationFactory.cpp`), junto al resto de componentes de la nación:
+`Boat` se copia por valor porque `start` crea una entidad nueva y, como dice la sección 7, una referencia a un componente puede quedar inválida.
+
+**6. Orden** (`Match::update` en `src/match/Match.cpp`):
 
 ```cpp
-    registry.emplace<Fortification>(entity);
+    death_system::update(reg);                       // primero se quitan las naciones muertas
+    boat_system::update(reg, deltaTime);             // los barcos se mueven y desembarcan
+    naval_assault_system::update(reg, deltaTime);    // los desembarcos conquistan celdas
+    victory_system::update(reg);
+    troop_growth_system::update(reg, deltaTime);     // en cada tick llama a boat_system::decay
 ```
 
-**5. Aviso a la UI (opcional)**: si el jugador debe enterarse cuando está totalmente fortificado, se declara el evento en `Events.hpp`, se encola desde el sistema y el estado se suscribe:
+Un sistema puede llamar a funciones de otro. `troop_growth_system` llama a `boat_system::decay` una vez por tick para que el desgaste de los barcos vaya al mismo ritmo que el crecimiento de tropas.
+
+**7. Limpieza y evento al morir una nación** (`ecs/systems/game/DeathSystem.cpp`):
 
 ```cpp
-// Events.hpp
-struct NationFortified { entt::entity nation = entt::null; };
-
-// FortificationSystem.cpp
-enqueueEvent(registry, NationFortified{e});
-
-// MainGameState
-match.events().sink<NationFortified>().connect<&MainGameState::onNationFortified>(*this);
+        boat_system::forgetNation(registry, dead);   // borra sus barcos y desembarcos, y los que iban contra ella
+        enqueueEvent(registry, NationEliminated{dead, registry.get<NationInfo>(dead).name});
+        registry.destroy(dead);
 ```
 
-Por último, el sistema que calcule la resistencia de la defensa leería `reg.try_get<Fortification>(defensor)` y sumaría su `bonus`.
+Y la suscripción, en el constructor de `MainGameState`:
+
+```cpp
+    entt::dispatcher& events = game.events();
+    events.sink<NationEliminated>().connect<&DebugOverlay::onNationEliminated>(debug_overlay);
+```
+
+El evento se entrega al final de `Match::update`, con `events().update()`. Para entonces la nación ya está destruida, así que el receptor solo debe usar los datos que lleva el evento (`name`), no la entidad.
 
 ## 7. Errores comunes
 
