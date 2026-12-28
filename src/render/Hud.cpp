@@ -1,12 +1,22 @@
 #include "render/Hud.hpp"
+#include "services/Localization.hpp"
+#include "services/LocalizationKeys.hpp"
 #include "ui/UiSprites.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <string>
 
 namespace
 {
+
+std::string formatClock(int totalSeconds)
+{
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%02d:%02d", totalSeconds / 60, totalSeconds % 60);
+    return buffer;
+}
 
 //esto lo que hace es ver el color de fondo de cada jugador y dependiendo el contraste que genere pone el nombre en blanco o negro
 Color readableTextColor(Color background){
@@ -307,10 +317,11 @@ void drawLeaderboard(const Match& game, const std::vector<entt::entity>& entitie
     DrawRectangleRounded(Rectangle{panelX + 2.0f, panelY + 2.0f, panelW, panelH},0.06f, 8, Fade(BLACK, 0.35f));
     DrawRectangleRounded(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{24, 29, 36, 235});
     DrawRectangleRoundedLines(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{70, 90, 105, 255});
-    DrawText("CLASIFICACION",static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
+    const std::string leaderboardTitle = Loc::tr(LocKey::Hud::Leaderboard);
+    DrawText(leaderboardTitle.c_str(),static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
 
-    const char* pointsHeader = "PUNTOS";
-    DrawText(pointsHeader,static_cast<int>(panelX + panelW - 10.0f- MeasureText(pointsHeader, 12)),static_cast<int>(panelY + 8.0f),12, GRAY);
+    const std::string pointsHeader = Loc::tr(LocKey::Hud::Points);
+    DrawText(pointsHeader.c_str(),static_cast<int>(panelX + panelW - 10.0f- MeasureText(pointsHeader.c_str(), 12)),static_cast<int>(panelY + 8.0f),12, GRAY);
 
     float rowY = panelY + padding + headerH;
 
@@ -374,13 +385,14 @@ void drawMatchStats(std::size_t humans,std::size_t bots,float playerTerritoryPer
     DrawRectangleRounded(Rectangle{panelX + 2.0f, panelY + 2.0f, panelW, panelH},0.06f, 8, Fade(BLACK, 0.35f));
     DrawRectangleRounded(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{24, 29, 36, 235});
     DrawRectangleRoundedLines(Rectangle{panelX, panelY, panelW, panelH},0.06f, 8, Color{70, 90, 105, 255});
-    DrawText("ESTADISTICAS",static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
+    const std::string statsTitle = Loc::tr(LocKey::Hud::Stats);
+    DrawText(statsTitle.c_str(),static_cast<int>(panelX + 10.0f),static_cast<int>(panelY + 6.0f),14, LIGHTGRAY);
 
-    const char* labels[4] = {
-        "Humanos",
-        "Bots",
-        "Territorio",
-        "Interes"
+    const char* labelKeys[4] = {
+        LocKey::Hud::Humans,
+        LocKey::Hud::Bots,
+        LocKey::Hud::Territory,
+        LocKey::Hud::Interest
     };
 
     const std::string values[4] = {
@@ -393,7 +405,8 @@ void drawMatchStats(std::size_t humans,std::size_t bots,float playerTerritoryPer
     float rowY = panelY + 34.0f;
 
     for (int i = 0; i < 4; ++i){
-        DrawText(labels[i],static_cast<int>(panelX + 10.0f),static_cast<int>(rowY),14, LIGHTGRAY);
+        const std::string label = Loc::tr(labelKeys[i]);
+        DrawText(label.c_str(),static_cast<int>(panelX + 10.0f),static_cast<int>(rowY),14, LIGHTGRAY);
         DrawText(values[i].c_str(),static_cast<int>(panelX + panelW - 10.0f- MeasureText(values[i].c_str(), 14)),static_cast<int>(rowY),14, RAYWHITE);
         rowY += 22.0f;
     }
@@ -547,19 +560,20 @@ void Hud::drawTopBar(const Match& game, int screenWidth) const
     if (game.getPhase() == GamePhase::SPAWN) {
         float timer = game.getSpawnTimer();
 
-        const char* title = "ELIGE TU PUNTO DE PARTIDA";
-        DrawText(title, (screenWidth - MeasureText(title, 30)) / 2, 20, 30, RAYWHITE);
+        const std::string title = Loc::tr(LocKey::Hud::SpawnTitle);
+        DrawText(title.c_str(), (screenWidth - MeasureText(title.c_str(), 30)) / 2, 20, 30, RAYWHITE);
         if (timer>=11.0f){
         } else{
             int timeLeft = static_cast<int>(timer);
-            std::string clock = TextFormat("El juego comienza en: %d s", timeLeft);
+            const std::string clock = Loc::fmt(LocKey::Hud::SpawnStartsIn,
+                                               {{"seconds", std::to_string(timeLeft)}});
             DrawText(clock.c_str(), (screenWidth - MeasureText(clock.c_str(), 24)) / 2, 60, 24, LIGHTGRAY);
         }
     } else{
-        const char* title = "CONQUISTA EL MAPA";
-        DrawText(title, (screenWidth - MeasureText(title, 30)) / 2, 10, 30, RAYWHITE);
+        const std::string title = Loc::tr(LocKey::Hud::PlayingTitle);
+        DrawText(title.c_str(), (screenWidth - MeasureText(title.c_str(), 30)) / 2, 10, 30, RAYWHITE);
         const int totalSeconds = static_cast<int>(game.getTime());
-        const std::string clock = TextFormat("%02d:%02d", totalSeconds / 60, totalSeconds % 60);
+        const std::string clock = formatClock(totalSeconds);
         DrawText(clock.c_str(), (screenWidth - MeasureText(clock.c_str(), 24)) / 2, 55, 24, LIGHTGRAY);
     }
 }
@@ -625,28 +639,29 @@ void Hud::drawEndScreen(const Match& game, float gameOverTimer, int screenWidth,
     {
         DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.75f));
 
-        const char* title = "GAME OVER";
+        const std::string title = Loc::tr(LocKey::Hud::GameOver);
         const int titleSize = 96;
-        DrawText(title, (screenWidth - MeasureText(title, titleSize)) / 2,
+        DrawText(title.c_str(), (screenWidth - MeasureText(title.c_str(), titleSize)) / 2,
                  screenHeight / 2 - 120, titleSize, Color{235, 65, 75, 255});
 
         const int seconds = static_cast<int>(game.getTime());
-        const char* survived = TextFormat("Has sobrevivido %02d:%02d",
-                                          seconds / 60, seconds % 60);
-        DrawText(survived, (screenWidth - MeasureText(survived, 30)) / 2,
+        const std::string survived = Loc::fmt(LocKey::Hud::Survived,
+                                              {{"time", formatClock(seconds)}});
+        DrawText(survived.c_str(), (screenWidth - MeasureText(survived.c_str(), 30)) / 2,
                  screenHeight / 2 - 4, 30, LIGHTGRAY);
 
         if (gameOverTimer >= GAME_OVER_INPUT_DELAY
             && std::fmod(gameOverTimer, 1.0f) < 0.5f)
         {
-            const char* hint = "Pulsa cualquier tecla para volver al menu";
-            DrawText(hint, (screenWidth - MeasureText(hint, 26)) / 2,
+            const std::string hint = Loc::tr(LocKey::Hud::ReturnHint);
+            DrawText(hint.c_str(), (screenWidth - MeasureText(hint.c_str(), 26)) / 2,
                      screenHeight / 2 + 70, 26, RAYWHITE);
         }
     }
     else if(winner != entt::null){
         DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.68f));
-        const auto result = TextFormat("GANADOR: %s", game.info(winner).name.c_str());
-        DrawText(result, (screenWidth - MeasureText(result, 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
+        const std::string result = Loc::fmt(LocKey::Hud::Winner,
+                                            {{"name", game.info(winner).name}});
+        DrawText(result.c_str(), (screenWidth - MeasureText(result.c_str(), 54)) / 2, screenHeight / 2 - 60, 54, GOLD);
     }
 }

@@ -25,6 +25,7 @@ enum Action : int {
     MapFileFirst = 100,      // + índice del mapa
     DifficultyFirst = 200,   // + índice de la dificultad
     DisplayModeFirst = 300,  // + índice del modo de pantalla
+    LanguageFirst = 400,     // + índice del idioma en Loc::languages()
 };
 
 constexpr int MAX_MAP_FILES = 6;
@@ -50,6 +51,7 @@ struct Handles {
     entt::entity applyingLabel = entt::null;
     entt::entity soundSlider = entt::null;
     entt::entity soundValue = entt::null;
+    entt::entity languageDropdown = entt::null;
 };
 
 struct Limits {

@@ -16,6 +16,7 @@
 #include "services/ResourceManager.hpp"
 #include "services/AudioManager.hpp"
 #include "services/AppSettings.hpp"
+#include "services/Localization.hpp"
 #include <cstdint>
 #include <string>
 
@@ -73,6 +74,7 @@ int main(int argc, char** argv)
 #endif
     InitWindow(2560, 1440, "Conquer.io v1.0.1");
     ResourceManager::initialize();
+    Loc::init(AppSettings::language);
 
     Logger::info("Inicializando audio...");
     InitAudioDevice();

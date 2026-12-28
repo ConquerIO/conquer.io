@@ -4,6 +4,7 @@
 #include "ecs/components/ui/Widget.hpp"
 #include "ecs/systems/ui/UiCommands.hpp"
 #include "services/AudioManager.hpp"
+#include "ui/UiDraw.hpp"
 #include <algorithm>
 
 namespace ui_input_system {
@@ -42,7 +43,65 @@ Result processScreen(entt::registry& registry, int screen, Vector2 mouse, bool k
             && !registry.all_of<Hidden>(entity);
     };
 
+    // Resalta la opción bajo el ratón cuando un desplegable está abierto.
+    for (auto [entity, dropdown] : registry.view<UiDropdown>().each()) {
+        if (!inScreen(entity) || !dropdown.open) continue;
+        const Rectangle box = registry.get<UiRect>(entity).bounds;
+        dropdown.highlighted = -1;
+        for (int i = 0; i < static_cast<int>(dropdown.options.size()); ++i) {
+            if (CheckCollisionPointRec(mouse, UiDraw::dropdownOptionRect(box, i))) {
+                dropdown.highlighted = i;
+                break;
+            }
+        }
+    }
+
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        // Con un desplegable abierto, el clic solo elige opción, lo cierra o lo pliega;
+        // nunca llega a los widgets que haya debajo.
+        entt::entity openDropdown = entt::null;
+        for (auto [entity, dropdown] : registry.view<UiDropdown>().each()) {
+            if (inScreen(entity) && dropdown.open) { openDropdown = entity; break; }
+        }
+        if (openDropdown != entt::null) {
+            UiDropdown& dropdown = registry.get<UiDropdown>(openDropdown);
+            const Rectangle box = registry.get<UiRect>(openDropdown).bounds;
+            result.consumed = true;
+            int option = -1;
+            if (!CheckCollisionPointRec(mouse, box)) {
+                for (int i = 0; i < static_cast<int>(dropdown.options.size()); ++i) {
+                    if (CheckCollisionPointRec(mouse, UiDraw::dropdownOptionRect(box, i))) {
+                        option = i;
+                        break;
+                    }
+                }
+            }
+            if (option >= 0) {
+                const bool changed = option != dropdown.selected;
+                dropdown.selected = option;
+                dropdown.open = false;
+                dropdown.highlighted = -1;
+                AudioManager::play(Sfx::UiChange);
+                if (changed) result.actions.push_back(dropdown.actionBase + option);
+            } else {
+                dropdown.open = false;
+                dropdown.highlighted = -1;
+                if (const UiSound* sound = registry.try_get<UiSound>(openDropdown)) AudioManager::play(sound->click);
+            }
+            return result;
+        }
+
+        // Ningún desplegable abierto: pulsar una caja cerrada la despliega.
+        for (auto [entity, dropdown] : registry.view<UiDropdown>().each()) {
+            if (!inScreen(entity) || registry.all_of<Disabled>(entity)) continue;
+            if (!CheckCollisionPointRec(mouse, registry.get<UiRect>(entity).bounds)) continue;
+            dropdown.open = true;
+            dropdown.highlighted = dropdown.selected;
+            result.consumed = true;
+            if (const UiSound* sound = registry.try_get<UiSound>(entity)) AudioManager::play(sound->click);
+            return result;
+        }
+
         for (auto [entity, widgetScreen, rect] : registry.view<const UiScreen, const UiRect>().each()) {
             if (!inScreen(entity) || !CheckCollisionPointRec(mouse, rect.bounds)) continue;
 

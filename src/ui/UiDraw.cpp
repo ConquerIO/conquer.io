@@ -185,4 +185,57 @@ void stepper(Rectangle bounds, const char* value, bool focused, const UiTheme& t
     DrawTextEx(f, "+", { plus.x + (plus.width - plusSize.x) * 0.5f, plus.y + (plus.height - plusSize.y) * 0.5f }, fs, 1.0f, theme.text);
 }
 
+Rectangle dropdownOptionRect(Rectangle bounds, int index)
+{
+    return Rectangle{bounds.x, bounds.y + bounds.height * (index + 1), bounds.width, bounds.height};
+}
+
+void dropdownBox(Rectangle bounds, const char* value, bool open, bool hovered,
+                 const UiTheme& theme, float scale, const Font* font)
+{
+    const Font& f = font ? *font : GetFontDefault();
+    const float fontSize = theme.checkboxFontSize * scale;
+
+    DrawRectangleRec(bounds, (open || hovered) ? theme.secondaryHover : theme.secondary);
+    DrawRectangleLinesEx(bounds, open ? std::max(2.0f, scale) : std::max(1.0f, scale),
+                         open ? theme.borderFocus : theme.border);
+
+    const Vector2 size = MeasureTextEx(f, value, fontSize, 1.0f);
+    DrawTextEx(f, value,
+               {bounds.x + 12.0f * scale, bounds.y + (bounds.height - size.y) * 0.5f},
+               fontSize, 1.0f, theme.text);
+
+    // Flecha hacia abajo (cerrado) o hacia arriba (abierto).
+    const float cx = bounds.x + bounds.width - 16.0f * scale;
+    const float cy = bounds.y + bounds.height * 0.5f;
+    const float halfW = 5.0f * scale;
+    const float halfH = 3.0f * scale;
+    const float thickness = std::max(1.5f, 2.0f * scale);
+    const Vector2 left = open ? Vector2{cx - halfW, cy + halfH} : Vector2{cx - halfW, cy - halfH};
+    const Vector2 tip = open ? Vector2{cx, cy - halfH} : Vector2{cx, cy + halfH};
+    const Vector2 right = open ? Vector2{cx + halfW, cy + halfH} : Vector2{cx + halfW, cy - halfH};
+    DrawLineEx(left, tip, thickness, theme.text);
+    DrawLineEx(tip, right, thickness, theme.text);
+}
+
+void dropdownOption(Rectangle bounds, const char* option, bool selected, bool highlighted,
+                    const UiTheme& theme, float scale, const Font* font)
+{
+    const Font& f = font ? *font : GetFontDefault();
+    const float fontSize = theme.checkboxFontSize * scale;
+
+    Color fill = theme.secondary;
+    if (selected) fill = highlighted ? theme.primaryHover : theme.primary;
+    else if (highlighted) fill = theme.secondaryHover;
+
+    DrawRectangleRec(bounds, fill);
+    DrawRectangleLinesEx(bounds, std::max(1.0f, scale),
+                         (selected || highlighted) ? theme.borderFocus : theme.border);
+
+    const Vector2 size = MeasureTextEx(f, option, fontSize, 1.0f);
+    DrawTextEx(f, option,
+               {bounds.x + 12.0f * scale, bounds.y + (bounds.height - size.y) * 0.5f},
+               fontSize, 1.0f, (selected || highlighted) ? theme.textHover : theme.text);
+}
+
 } // namespace UiDraw

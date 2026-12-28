@@ -37,6 +37,17 @@ void slider(Rectangle bounds, float value, const UiTheme& theme, float scale);
 // Contador numérico con botones - y +.
 void stepper(Rectangle bounds, const char* value, bool focused, const UiTheme& theme, float scale, const Font* font);
 
+// Desplegable: caja con el valor actual y flecha.
+void dropdownBox(Rectangle bounds, const char* value, bool open, bool hovered,
+                 const UiTheme& theme, float scale, const Font* font);
+
+// Opción de un desplegable abierto.
+void dropdownOption(Rectangle bounds, const char* option, bool selected, bool highlighted,
+                    const UiTheme& theme, float scale, const Font* font);
+
+// Rectángulo de la opción `index` (se dibuja debajo de la caja del desplegable).
+Rectangle dropdownOptionRect(Rectangle bounds, int index);
+
 // Partes del contador (ancho de diseño total: 210).
 Rectangle stepperMinus(Rectangle bounds);
 Rectangle stepperField(Rectangle bounds);

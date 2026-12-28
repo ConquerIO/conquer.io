@@ -1,6 +1,8 @@
 #include "ecs/systems/ui/UiLayoutSystem.hpp"
 #include "ecs/components/ui/Widget.hpp"
+#include "ui/UiText.hpp"
 #include <algorithm>
+#include <string>
 
 namespace ui_layout_system {
 
@@ -23,7 +25,8 @@ Rectangle resolve(const entt::registry& registry, const UiPlacement& placement, 
             float width = r.width;
             if (width <= 0.0f) {
                 const UiLabel* label = registry.try_get<UiLabel>(entity);
-                const int textWidth = label ? MeasureText(label->text.c_str(), static_cast<int>(label->fontSize)) : 0;
+                const std::string text = label ? ui::resolveText(label->text, label->locKey) : std::string();
+                const int textWidth = label ? MeasureText(text.c_str(), static_cast<int>(label->fontSize)) : 0;
                 width = static_cast<float>(textWidth) + placement.autoWidthPadding;
             }
             return Rectangle{(static_cast<float>(screenWidth) - width) / 2.0f,

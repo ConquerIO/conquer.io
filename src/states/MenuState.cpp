@@ -7,6 +7,7 @@
 #include "services/ResourceManager.hpp"
 #include "services/AudioManager.hpp"
 #include "services/AppSettings.hpp"
+#include "services/Localization.hpp"
 #include <filesystem>
 #include <vector>
 #include <cmath>
@@ -133,11 +134,10 @@ bool MenuState::loadFontResource(const char* key, const char* relativePath){
 
     std::vector<int> codepoints;
     for (int c = 32; c <= 126; ++c) codepoints.push_back(c);
-    for (int c : {0x00A1, 0x00A9, 0x00BF, 0x00C1, 0x00C9, 0x00CD, 0x00D3,
-                  0x00DA, 0x00DC, 0x00D1, 0x00E1, 0x00E9, 0x00ED, 0x00F3,
-                  0x00FA, 0x00FC, 0x00F1, 0x2191, 0x2193}) {
-        codepoints.push_back(c);
-    }
+    for (int c : Loc::codepoints()) codepoints.push_back(c);
+    for (int c : {0x2191, 0x2193}) codepoints.push_back(c);
+    std::sort(codepoints.begin(), codepoints.end());
+    codepoints.erase(std::unique(codepoints.begin(), codepoints.end()), codepoints.end());
 
     Font font = LoadFontEx(path.c_str(), 64, codepoints.data(), static_cast<int>(codepoints.size()));
 
@@ -255,6 +255,16 @@ void MenuState::syncUi()
         AudioManager::setSfxVolume(AppSettings::sfxVolume);
     }
     ui::setText(ui, handles.soundValue, TextFormat("%d%%", static_cast<int>(std::lround(sound.value * 100.0f))));
+
+    // El desplegable de idioma refleja el idioma activo en Loc.
+    const std::vector<Loc::Language>& languages = Loc::languages();
+    UiDropdown& languageDropdown = ui.get<UiDropdown>(handles.languageDropdown);
+    for (int i = 0; i < static_cast<int>(languages.size()); ++i) {
+        if (languages[i].code == Loc::language()) {
+            languageDropdown.selected = i;
+            break;
+        }
+    }
 }
 
 //--- handelinputs de menu, personalizacion y settings ---
@@ -362,8 +372,15 @@ void MenuState::handleCustomizationInput(){
 }
 
 void MenuState::handleSettingsInput(){
+    UiDropdown& languageDropdown = ui.get<UiDropdown>(handles.languageDropdown);
     if (IsKeyPressed(KEY_ESCAPE)) {
-        ui::showScreen(ui, menu_ui::Settings, false);
+        if (languageDropdown.open) {
+            // Primero se cierra el desplegable; el siguiente ESC cierra los ajustes.
+            languageDropdown.open = false;
+            languageDropdown.highlighted = -1;
+        } else {
+            ui::showScreen(ui, menu_ui::Settings, false);
+        }
         return;
     }
 
@@ -371,6 +388,17 @@ void MenuState::handleSettingsInput(){
 
     const auto result = ui_input_system::processScreen(ui, menu_ui::Settings, mouse);
     for (int action : result.actions) {
+        //idioma
+        if (action >= menu_ui::LanguageFirst
+            && action < menu_ui::LanguageFirst + static_cast<int>(Loc::languages().size())) {
+            const std::vector<Loc::Language>& languages = Loc::languages();
+            const int index = action - menu_ui::LanguageFirst;
+            if (Loc::setLanguage(languages[index].code)) {
+                AppSettings::language = languages[index].code;
+            }
+            syncUi();
+            break;
+        }
         //pantalla
         if (action >= menu_ui::DisplayModeFirst && action < menu_ui::DisplayModeFirst + menu_ui::DISPLAY_MODE_COUNT) {
             pending_display_mode = static_cast<DisplayMode>(action - menu_ui::DisplayModeFirst);

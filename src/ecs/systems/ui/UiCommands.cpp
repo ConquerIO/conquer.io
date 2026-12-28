@@ -11,6 +11,11 @@ void showScreen(entt::registry& registry, int screen, bool visible)
         if (widgetScreen.id != screen) continue;
         if (visible) registry.emplace_or_replace<Visible>(entity);
         else registry.remove<Visible, Hovered>(entity);
+        // Al mostrar u ocultar la pantalla, los desplegables vuelven a cerrarse.
+        if (UiDropdown* dropdown = registry.try_get<UiDropdown>(entity)) {
+            dropdown->open = false;
+            dropdown->highlighted = -1;
+        }
     }
 }
 
@@ -44,10 +49,10 @@ void setEnabled(entt::registry& registry, entt::entity widget, bool enabled)
 
 void setText(entt::registry& registry, entt::entity widget, const std::string& text)
 {
-    if (auto* label = registry.try_get<UiLabel>(widget)) label->text = text;
-    if (auto* button = registry.try_get<ThemedButton>(widget)) button->label = text;
-    if (auto* button = registry.try_get<ColorButton>(widget)) button->label = text;
-    if (auto* item = registry.try_get<MenuItem>(widget)) item->label = text;
+    if (auto* label = registry.try_get<UiLabel>(widget)) { label->text = text; label->locKey = nullptr; }
+    if (auto* button = registry.try_get<ThemedButton>(widget)) { button->label = text; button->locKey = nullptr; }
+    if (auto* button = registry.try_get<ColorButton>(widget)) { button->label = text; button->locKey = nullptr; }
+    if (auto* item = registry.try_get<MenuItem>(widget)) { item->label = text; item->locKey = nullptr; }
 }
 
 void select(entt::registry& registry, entt::entity widget)
