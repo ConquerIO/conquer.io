@@ -12,8 +12,8 @@
 #   make web-chrome     # igual, abriendo Chrome con la GPU habilitada
 #   make ccache-stats | clean-ccache-stats | clean-ccache   # gestión de ccache
 #
-# La arquitectura se detecta con uname -m. 
-# Genérico: todos los .cpp bajo src/ se detectan solos. 
+# La arquitectura se detecta con uname -m.
+# Genérico: todos los .cpp bajo src/ se detectan solos.
 # Para añadir una librería basta con ampliar LIBS.
 
 # ---- Configuración editable -------------------------------------------------
@@ -65,9 +65,9 @@ LDFLAGS := $(addprefix -L ,$(LIBDIRS))
 .PHONY: check-emsdk web web-serve web-chrome all clean install run dist clean-ccache-stats clean-ccache ccache-stats
 .DEFAULT_GOAL := all
 
-dist: 
+dist:
 	@echo "$(BLUE) Generando distribucion debian en $(DIST_DIR)...$(RESET)"
-	@dpkg-buildpackage -us -uc -b 
+	@dpkg-buildpackage -us -uc -b
 	@mkdir -p $(DIST_DIR)
 	@mv ../*.deb $(DIST_DIR)/ 2>/dev/null || true
 	@mv ../*.buildinfo $(DIST_DIR)/ 2>/dev/null || true
@@ -105,6 +105,7 @@ WEB_LDFLAGS  := vendor/lib/web/libraylib.a -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 
                 -sSTACK_SIZE=1048576 -sASYNCIFY \
                 --preload-file assets/fonts@/assets/fonts \
                 --preload-file assets/images@/assets/images \
+                --preload-file assets/lang@/assets/lang \
                 --preload-file assets/sounds@/assets/sounds \
                 --preload-file maps@/maps \
                 --shell-file web/shell.html
@@ -173,10 +174,10 @@ clean-ccache-stats:
 # (-C) Borra la caché de ccache; las estadísticas se conservan
 clean-ccache:
 	@$(if $(CCACHE),ccache --clear,echo "ccache no está instalado")
-	        
+
 # Muestra las estadísticas de ccache
 ccache-stats:
 	@$(if $(CCACHE),ccache -s,echo "ccache no está instalado")
-	
+
 
 -include $(DEPS) $(WEB_OBJS:.o=.d)

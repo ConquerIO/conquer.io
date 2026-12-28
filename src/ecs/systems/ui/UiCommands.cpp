@@ -44,10 +44,10 @@ void setEnabled(entt::registry& registry, entt::entity widget, bool enabled)
 
 void setText(entt::registry& registry, entt::entity widget, const std::string& text)
 {
-    if (auto* label = registry.try_get<UiLabel>(widget)) label->text = text;
-    if (auto* button = registry.try_get<ThemedButton>(widget)) button->label = text;
-    if (auto* button = registry.try_get<ColorButton>(widget)) button->label = text;
-    if (auto* item = registry.try_get<MenuItem>(widget)) item->label = text;
+    if (auto* label = registry.try_get<UiLabel>(widget)) { label->text = text; label->locKey = nullptr; }
+    if (auto* button = registry.try_get<ThemedButton>(widget)) { button->label = text; button->locKey = nullptr; }
+    if (auto* button = registry.try_get<ColorButton>(widget)) { button->label = text; button->locKey = nullptr; }
+    if (auto* item = registry.try_get<MenuItem>(widget)) { item->label = text; item->locKey = nullptr; }
 }
 
 void select(entt::registry& registry, entt::entity widget)

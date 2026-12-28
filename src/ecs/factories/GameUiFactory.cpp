@@ -2,8 +2,10 @@
 #include "ecs/components/ui/Interaction.hpp"
 #include "ecs/components/ui/Tags.hpp"
 #include "ecs/components/ui/Widget.hpp"
+#include "services/LocalizationKeys.hpp"
 #include "ui/UiFonts.hpp"
 #include "ui/UiSprites.hpp"
+#include "ui/UiText.hpp"
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -60,7 +62,7 @@ entt::entity button(entt::registry& registry, int screen, int z, UiPlacement pla
 
 // Pantalla modal con fondo oscurecido, panel del tema, título y subtítulo.
 void modalFrame(entt::registry& registry, int screen, const UiTheme& theme, Rectangle panel,
-                const char* title, const char* subtitle)
+                const char* titleKey, const char* subtitleKey)
 {
     const entt::entity backdrop = widget(registry, screen, 0, {});
     registry.emplace<Backdrop>(backdrop, Fade(BLACK, 0.65f));
@@ -69,17 +71,17 @@ void modalFrame(entt::registry& registry, int screen, const UiTheme& theme, Rect
     registry.emplace<UiPanel>(frame, PanelStyle::Themed);
 
     label(registry, screen, 2, design(panel.x, panel.y + 40.0f, panel.width, 0.0f),
-          UiLabel{title, 32.0f, theme.text, UiFonts::Bold, TextAlign::Center, true});
+          ui::localizedLabel(titleKey, 32.0f, theme.text, UiFonts::Bold, TextAlign::Center, true));
     label(registry, screen, 2, design(panel.x, panel.y + 110.0f, panel.width, 0.0f),
-          UiLabel{subtitle, 20.0f, theme.textMuted, UiFonts::Regular, TextAlign::Center, true});
+          ui::localizedLabel(subtitleKey, 20.0f, theme.textMuted, UiFonts::Regular, TextAlign::Center, true));
 }
 
 // Botón del tema con sonido y navegación con teclado.
 entt::entity modalButton(entt::registry& registry, int screen, const UiTheme& theme, Rectangle rect,
-                         const char* text, ButtonStyle style, int order, int action)
+                         const char* textKey, ButtonStyle style, int order, int action)
 {
     const entt::entity entity = button(registry, screen, 3, design(rect.x, rect.y, rect.width, rect.height), action);
-    registry.emplace<ThemedButton>(entity, text, style, theme.smallButtonFontSize, UiFonts::Bold);
+    registry.emplace<ThemedButton>(entity, std::string{}, style, theme.smallButtonFontSize, UiFonts::Bold, textKey);
     registry.emplace<Selectable>(entity, order);
     registry.emplace<UiSound>(entity);
     return entity;
@@ -88,44 +90,50 @@ entt::entity modalButton(entt::registry& registry, int screen, const UiTheme& th
 void createPause(entt::registry& registry, const UiTheme& theme, Handles& handles)
 {
     const Rectangle panel{660.0f, 300.0f, 600.0f, 480.0f};
-    modalFrame(registry, Pause, theme, panel, "PAUSA", "La partida está detenida");
+    modalFrame(registry, Pause, theme, panel, LocKey::Pause::Title, LocKey::Pause::Subtitle);
 
     label(registry, Pause, 2, design(panel.x, panel.y + 150.0f, panel.width, 0.0f),
-          UiLabel{"CONTROLES", 22.0f, theme.text, UiFonts::Bold, TextAlign::Center, true});
+          ui::localizedLabel(LocKey::Pause::Controls, 22.0f, theme.text, UiFonts::Bold, TextAlign::Center, true));
 
     // Controles que se muestran en la pausa: tecla y descripción.
-    const std::pair<const char*, const char*> controls[] = {
-        {"P",     "Pausar / continuar"},
-        {"Q",     "Abandonar la partida"},
-        {"Rueda", "Zoom del mapa"},
-        {"ESC",   "Cancelar el ataque"},
-        {"F1",    "Panel de debug"},
-        {"F2",    "Silenciar el audio"},
+    struct ControlRow {
+        const char* keyText; // texto literal de la tecla (p. ej. "P", "ESC")
+        const char* keyLoc;  // clave de localización de la tecla (nullptr si es literal)
+        const char* descKey; // clave de localización de la descripción
+    };
+    const ControlRow controls[] = {
+        {"P",   nullptr,                 LocKey::Pause::ControlPause},
+        {"Q",   nullptr,                 LocKey::Pause::ControlQuit},
+        {"",    LocKey::Keys::MouseWheel, LocKey::Pause::ControlZoom},
+        {"ESC", nullptr,                 LocKey::Pause::ControlCancelAttack},
+        {"F1",  nullptr,                 LocKey::Pause::ControlDebug},
+        {"F2",  nullptr,                 LocKey::Pause::ControlMute},
     };
     float rowY = panel.y + 195.0f;
-    for (const auto& [key, description] : controls) {
-        label(registry, Pause, 2, design(panel.x + 140.0f, rowY, 0.0f, 0.0f),
-              UiLabel{key, 20.0f, theme.text, UiFonts::Bold, TextAlign::Left, true});
+    for (const ControlRow& row : controls) {
+        UiLabel keyLabel = ui::localizedLabel(row.keyLoc, 20.0f, theme.text, UiFonts::Bold, TextAlign::Left, true);
+        if (row.keyLoc == nullptr) keyLabel.text = row.keyText;
+        label(registry, Pause, 2, design(panel.x + 140.0f, rowY, 0.0f, 0.0f), keyLabel);
         label(registry, Pause, 2, design(panel.x + 270.0f, rowY, 0.0f, 0.0f),
-              UiLabel{description, 20.0f, theme.textMuted, UiFonts::Regular, TextAlign::Left, true});
+              ui::localizedLabel(row.descKey, 20.0f, theme.textMuted, UiFonts::Regular, TextAlign::Left, true));
         rowY += 32.0f;
     }
 
     handles.pauseResume = modalButton(registry, Pause, theme, {700.0f, 690.0f, 240.0f, 56.0f},
-                                      "Continuar", ButtonStyle::Primary, 0, PauseResume);
+                                      LocKey::Pause::Resume, ButtonStyle::Primary, 0, PauseResume);
     modalButton(registry, Pause, theme, {980.0f, 690.0f, 240.0f, 56.0f},
-                "Salir del juego", ButtonStyle::Secondary, 1, PauseExit);
+                LocKey::Pause::Exit, ButtonStyle::Secondary, 1, PauseExit);
 }
 
 void createQuitConfirm(entt::registry& registry, const UiTheme& theme, Handles& handles)
 {
     modalFrame(registry, QuitConfirm, theme, {660.0f, 400.0f, 600.0f, 280.0f},
-               "¿Abandonar la partida?", "Se perderá el progreso actual");
+               LocKey::Quit::Title, LocKey::Quit::Subtitle);
 
     modalButton(registry, QuitConfirm, theme, {700.0f, 590.0f, 240.0f, 56.0f},
-                "Abandonar", ButtonStyle::Primary, 0, QuitConfirmYes);
+                LocKey::Quit::Confirm, ButtonStyle::Primary, 0, QuitConfirmYes);
     handles.quitNo = modalButton(registry, QuitConfirm, theme, {980.0f, 590.0f, 240.0f, 56.0f},
-                                 "Cancelar", ButtonStyle::Secondary, 1, QuitCancel);
+                                 LocKey::Common::Cancel, ButtonStyle::Secondary, 1, QuitCancel);
 }
 
 void createZoomButtons(entt::registry& registry)
@@ -154,17 +162,19 @@ void createAlliancePanel(entt::registry& registry, Handles& handles)
     handles.allianceName = label(registry, AlliancePanel, 1, relative(panel, 14.0f, 10.0f),
                                  UiLabel{"", 18.0f, RAYWHITE});
     label(registry, AlliancePanel, 1, relative(panel, 14.0f, 30.0f),
-          UiLabel{"quiere aliarse contigo", 14.0f, LIGHTGRAY});
+          ui::localizedLabel(LocKey::Alliance::Request, 14.0f, LIGHTGRAY, nullptr));
     handles.allianceTime = label(registry, AlliancePanel, 1, relative(panel, ALLIANCE_WIDTH - 52.0f, 30.0f),
                                  UiLabel{"", 14.0f, LIGHTGRAY});
 
     constexpr float buttonW = 138.0f;
     constexpr float buttonH = 28.0f;
     const entt::entity accept = button(registry, AlliancePanel, 1, relative(panel, 14.0f, 48.0f, buttonW, buttonH), AllianceAccept);
-    registry.emplace<ColorButton>(accept, "Aceptar", Color{40, 70, 50, 255}, Color{45, 120, 60, 255}, 16);
+    registry.emplace<ColorButton>(accept, std::string{}, Color{40, 70, 50, 255}, Color{45, 120, 60, 255}, 16,
+                                  LocKey::Alliance::Accept);
     const entt::entity reject = button(registry, AlliancePanel, 1,
         relative(panel, ALLIANCE_WIDTH - 14.0f - buttonW, 48.0f, buttonW, buttonH), AllianceReject);
-    registry.emplace<ColorButton>(reject, "Rechazar", Color{80, 42, 42, 255}, Color{150, 55, 55, 255}, 16);
+    registry.emplace<ColorButton>(reject, std::string{}, Color{80, 42, 42, 255}, Color{150, 55, 55, 255}, 16,
+                                  LocKey::Alliance::Reject);
 
     // Tiempo restante para responder
     handles.allianceProgress = widget(registry, AlliancePanel, 1, relative(panel, 14.0f, 86.0f, ALLIANCE_WIDTH - 28.0f, 6.0f));
@@ -194,12 +204,12 @@ void createContextMenu(entt::registry& registry, Handles& handles)
     handles.menuTitle = label(registry, ContextMenu, 1, relative(handles.menuPanel, 8.0f, 5.0f),
                               UiLabel{"", 14.0f, LIGHTGRAY});
 
-    struct ItemSpec { entt::entity* handle; const char* text; const char* sprite; Color hover; float textY; int action; };
+    struct ItemSpec { entt::entity* handle; const char* locKey; const char* sprite; Color hover; float textY; int action; };
     const ItemSpec items[MENU_ITEM_COUNT] = {
-        {&handles.menuAttack,   "Atacar",  UiSprites::Sword,     Color{45, 120, 60, 255}, 7.0f, MenuAttack},
-        {&handles.menuBoat,     "Barco",   UiSprites::Ship,      Color{45, 120, 60, 255}, 8.0f, MenuBoat},
-        {&handles.menuDonate,   "Donar",   UiSprites::Money,     Color{45, 90, 140, 255}, 8.0f, MenuDonate},
-        {&handles.menuAlliance, "Alianza", UiSprites::Handshake, Color{90, 70, 140, 255}, 8.0f, MenuAlliance},
+        {&handles.menuAttack,   LocKey::Context::Attack,   UiSprites::Sword,     Color{45, 120, 60, 255}, 7.0f, MenuAttack},
+        {&handles.menuBoat,     LocKey::Context::Boat,     UiSprites::Ship,      Color{45, 120, 60, 255}, 8.0f, MenuBoat},
+        {&handles.menuDonate,   LocKey::Context::Donate,   UiSprites::Money,     Color{45, 90, 140, 255}, 8.0f, MenuDonate},
+        {&handles.menuAlliance, LocKey::Context::Alliance, UiSprites::Handshake, Color{90, 70, 140, 255}, 8.0f, MenuAlliance},
     };
 
     const float itemW = MENU_WIDTH - MENU_PADDING * 2.0f;
@@ -208,7 +218,7 @@ void createContextMenu(entt::registry& registry, Handles& handles)
         const ItemSpec& spec = items[i];
         *spec.handle = button(registry, ContextMenu, 1,
             relative(handles.menuPanel, MENU_PADDING, firstY + MENU_ITEM_HEIGHT * i, itemW, MENU_ITEM_HEIGHT), spec.action);
-        registry.emplace<MenuItem>(*spec.handle, spec.text, spec.sprite, spec.hover, spec.textY);
+        registry.emplace<MenuItem>(*spec.handle, std::string{}, spec.sprite, spec.hover, spec.textY, spec.locKey);
     }
 }
 

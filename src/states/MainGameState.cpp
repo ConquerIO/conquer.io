@@ -6,6 +6,8 @@
 #include <raylib.h>
 #include "rlImGui.h"
 #include "services/AudioManager.hpp"
+#include "services/Localization.hpp"
+#include "services/LocalizationKeys.hpp"
 #include "services/ResourceManager.hpp"
 #include "ui/UiSprites.hpp"
 #include "ui/UiFonts.hpp"
@@ -107,9 +109,9 @@ void MainGameState::renderKeyHints()
     Font* regular = ResourceManager::getFont(UiFonts::Regular);
     const Font& font = regular ? *regular : GetFontDefault();
 
-    const char* text = "P Pausa  -  Q Salir  -  Rueda Zoom  -  F1 Debug  -  F2 Silencio";
+    const std::string text = Loc::tr(LocKey::Hud::KeyHints);
     const float size = 16.0f * ui_layout.scale;
-    const Vector2 measure = MeasureTextEx(font, text, size, 1.0f);
+    const Vector2 measure = MeasureTextEx(font, text.c_str(), size, 1.0f);
 
     const float margin = 24.0f * ui_layout.scale;
     const Rectangle slider = getAttackSliderBounds();
@@ -119,7 +121,7 @@ void MainGameState::renderKeyHints()
     if (x < slider.x + slider.width + margin) return;
 
     const float y = slider.y + (slider.height - measure.y) * 0.5f;
-    DrawTextEx(font, text, Vector2{x, y}, size, 1.0f, ui_theme.textMuted);
+    DrawTextEx(font, text.c_str(), Vector2{x, y}, size, 1.0f, ui_theme.textMuted);
 }
 
 void MainGameState::handlePauseInput()
@@ -524,7 +526,7 @@ void MainGameState::executeContextAlliance(){
         game.getTime() + 1.0f);
 
     if (sent) {
-        showAllianceToast("Solicitud enviada a " + game.info(target).name);
+        showAllianceToast(Loc::fmt(LocKey::Alliance::ToastSent, {{"name", game.info(target).name}}));
     }
 
     closeContextMenu();
@@ -552,12 +554,12 @@ bool MainGameState::handleAlliancePanelInput(){
     for (int action : result.actions) {
         if (action == game_ui::AllianceAccept) {
             game.getAlliances().accept(player, requester, game.getTime());
-            showAllianceToast("Alianza aceptada con " + game.info(requester).name);
+            showAllianceToast(Loc::fmt(LocKey::Alliance::ToastAccepted, {{"name", game.info(requester).name}}));
             return true;
         }
         if (action == game_ui::AllianceReject) {
             game.getAlliances().reject(player, requester, game.getTime());
-            showAllianceToast("Alianza rechazada con " + game.info(requester).name);
+            showAllianceToast(Loc::fmt(LocKey::Alliance::ToastRejected, {{"name", game.info(requester).name}}));
             return true;
         }
     }
@@ -625,7 +627,8 @@ void MainGameState::syncHud()
     ui::setText(ui, ui_handles.allianceName, game.info(requester).name);
     ui::setText(ui, ui_handles.allianceTime, TextFormat("%.0f s", remaining));
     ui.get<UiProgress>(ui_handles.allianceProgress).value = std::max(0.0f, std::min(1.0f, remaining / 15.0f));
-    ui::setText(ui, ui_handles.alliancePending, TextFormat("Pendientes: %d", static_cast<int>(queued)));
+    ui::setText(ui, ui_handles.alliancePending,
+                Loc::fmt(LocKey::Alliance::PendingCount, {{"count", std::to_string(queued)}}));
     ui::setHidden(ui, ui_handles.alliancePending, queued <= 1);
 }
 
@@ -648,10 +651,13 @@ void MainGameState::syncContextMenu()
     const float cooldown = target != entt::null ? alliances.cooldownRemaining(player, target, game.getTime()) : 0.0f;
     const bool canAlly = target != entt::null && target != player && !alreadyAllied && !pending && cooldown <= 0.0f;
 
-    std::string allyLabel = "Alianza";
-    if (alreadyAllied) allyLabel = "Ya aliados";
-    else if (pending) allyLabel = "Solicitud enviada";
-    else if (cooldown > 0.0f) allyLabel = TextFormat("Espera %d s", static_cast<int>(std::ceil(cooldown)));
+    std::string allyLabel = Loc::tr(LocKey::Context::Alliance);
+    if (alreadyAllied) allyLabel = Loc::tr(LocKey::Alliance::StateAllied);
+    else if (pending) allyLabel = Loc::tr(LocKey::Alliance::StatePending);
+    else if (cooldown > 0.0f) {
+        allyLabel = Loc::fmt(LocKey::Alliance::StateCooldown,
+                             {{"seconds", std::to_string(static_cast<int>(std::ceil(cooldown)))}});
+    }
 
     // La donación es lo mismo destinado al ataque; con una tropa no se puede donar para no morir
     const std::size_t donorTroops = game.troops(player);
@@ -659,7 +665,7 @@ void MainGameState::syncContextMenu()
     const bool canDonate = target != entt::null && target != player && donorTroops > 1 && donation > 0;
     const bool canAttack = attack_percent > 0 && isCellAttackable(column, row);
 
-    ui::setText(ui, ui_handles.menuTitle, target == entt::null ? "Tierra" : game.info(target).name);
+    ui::setText(ui, ui_handles.menuTitle, target == entt::null ? Loc::tr(LocKey::Context::Land) : game.info(target).name);
     ui::setText(ui, ui_handles.menuAlliance, allyLabel);
     ui::setEnabled(ui, ui_handles.menuAttack, canAttack);
     ui::setEnabled(ui, ui_handles.menuBoat, context_boat_available);
@@ -762,13 +768,13 @@ void MainGameState::onAllianceEvent(const AllianceEvent& event)
 {
     switch (event.type){
         case AllianceEvent::Type::Accepted:
-            showAllianceToast(event.otherName + " ha aceptado la alianza");
+            showAllianceToast(Loc::fmt(LocKey::Alliance::EventAccepted, {{"name", event.otherName}}));
             break;
         case AllianceEvent::Type::Rejected:
-            showAllianceToast(event.otherName + " ha rechazado la alianza");
+            showAllianceToast(Loc::fmt(LocKey::Alliance::EventRejected, {{"name", event.otherName}}));
             break;
         case AllianceEvent::Type::Broken:
-            showAllianceToast("Alianza rota con " + event.otherName);
+            showAllianceToast(Loc::fmt(LocKey::Alliance::EventBroken, {{"name", event.otherName}}));
             break;
     }
 }

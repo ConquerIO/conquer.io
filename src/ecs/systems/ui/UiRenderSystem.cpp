@@ -5,7 +5,9 @@
 #include "services/ResourceManager.hpp"
 #include "ui/UiDraw.hpp"
 #include "ui/UiSprites.hpp"
+#include "ui/UiText.hpp"
 #include <algorithm>
+#include <string>
 #include <vector>
 
 namespace ui_render_system {
@@ -64,28 +66,29 @@ void drawPanel(const UiPanel& panel, Rectangle r, const UiTheme& theme, float sc
 void drawLabel(const UiLabel& label, Rectangle r, bool insidePanel, float scale, float alpha)
 {
     const Color color = Fade(label.color, alpha * (label.color.a / 255.0f));
+    const std::string text = ui::resolveText(label.text, label.locKey);
 
     if (label.fontKey == nullptr) {
         // Fuente por defecto de raylib en tamaños enteros (como el HUD)
         const int size = static_cast<int>(label.scaled ? label.fontSize * scale : label.fontSize);
-        const int width = MeasureText(label.text.c_str(), size);
+        const int width = MeasureText(text.c_str(), size);
         float x = r.x;
         float y = r.y;
         if (label.align == TextAlign::Center || insidePanel) x = r.x + (r.width - width) / 2.0f;
         if (label.align == TextAlign::Right) x = r.x + r.width - width;
         if (insidePanel || label.centerVertically) y = r.y + (r.height - size) / 2.0f;
-        DrawText(label.text.c_str(), static_cast<int>(x), static_cast<int>(y), size, color);
+        DrawText(text.c_str(), static_cast<int>(x), static_cast<int>(y), size, color);
         return;
     }
 
     const Font& font = UiDraw::fontOrDefault(label.fontKey);
     const float size = label.scaled ? label.fontSize * scale : label.fontSize;
-    const Vector2 measure = MeasureTextEx(font, label.text.c_str(), size, 1.0f);
+    const Vector2 measure = MeasureTextEx(font, text.c_str(), size, 1.0f);
     Vector2 pos{r.x, r.y};
     if (label.align == TextAlign::Center || insidePanel) pos.x = r.x + (r.width - measure.x) * 0.5f;
     if (label.align == TextAlign::Right) pos.x = r.x + r.width - measure.x;
     if (insidePanel || label.centerVertically) pos.y = r.y + (r.height - measure.y) * 0.5f;
-    DrawTextEx(font, label.text.c_str(), pos, size, 1.0f, color);
+    DrawTextEx(font, text.c_str(), pos, size, 1.0f, color);
 }
 
 void drawWidget(const entt::registry& registry, entt::entity entity, const UiTheme& theme, float scale)
@@ -109,15 +112,17 @@ void drawWidget(const entt::registry& registry, entt::entity entity, const UiThe
 
     if (const ThemedButton* button = registry.try_get<ThemedButton>(entity)) {
         const Font& font = UiDraw::fontOrDefault(button->fontKey);
-        UiDraw::themedButton(r, button->label.c_str(), button->style, button->fontSize,
+        const std::string label = ui::resolveText(button->label, button->locKey);
+        UiDraw::themedButton(r, label.c_str(), button->style, button->fontSize,
                              enabled, hovered, theme, scale, &font);
     }
 
     if (const ColorButton* button = registry.try_get<ColorButton>(entity)) {
         DrawRectangleRec(r, hovered ? button->hover : button->normal);
         DrawRectangleLinesEx(r, 1.0f, GRAY);
-        const int width = MeasureText(button->label.c_str(), button->fontSize);
-        DrawText(button->label.c_str(), static_cast<int>(r.x + (r.width - width) / 2.0f),
+        const std::string label = ui::resolveText(button->label, button->locKey);
+        const int width = MeasureText(label.c_str(), button->fontSize);
+        DrawText(label.c_str(), static_cast<int>(r.x + (r.width - width) / 2.0f),
                  static_cast<int>(r.y + 6.0f), button->fontSize, RAYWHITE);
     }
 
@@ -133,7 +138,8 @@ void drawWidget(const entt::registry& registry, entt::entity entity, const UiThe
     if (const MenuItem* item = registry.try_get<MenuItem>(entity)) {
         DrawRectangleRec(r, hovered ? item->hover : MENU_ITEM_NORMAL);
         const bool hasIcon = drawMenuIcon(item->sprite, r, enabled ? WHITE : Fade(WHITE, 0.35f));
-        DrawText(item->label.c_str(), static_cast<int>(r.x + 8.0f + (hasIcon ? 28.0f : 0.0f)),
+        const std::string label = ui::resolveText(item->label, item->locKey);
+        DrawText(label.c_str(), static_cast<int>(r.x + 8.0f + (hasIcon ? 28.0f : 0.0f)),
                  static_cast<int>(r.y + item->textOffsetY), 16,
                  enabled ? RAYWHITE : Fade(RAYWHITE, 0.35f));
     }
@@ -152,13 +158,15 @@ void drawWidget(const entt::registry& registry, entt::entity entity, const UiThe
 
     if (const UiTextField* field = registry.try_get<UiTextField>(entity)) {
         const Font& font = UiDraw::fontOrDefault(field->fontKey);
-        UiDraw::textField(r, field->text.c_str(), field->placeholder.c_str(), registry.all_of<Focused>(entity),
+        const std::string placeholder = ui::resolveText(field->placeholder, field->placeholderKey);
+        UiDraw::textField(r, field->text.c_str(), placeholder.c_str(), registry.all_of<Focused>(entity),
                           field->cursorTimer, theme, scale, &font);
     }
 
     if (const UiCheckbox* checkbox = registry.try_get<UiCheckbox>(entity)) {
         const Font& font = UiDraw::fontOrDefault(checkbox->fontKey);
-        UiDraw::checkbox(r, checkbox->label.c_str(), checkbox->checked, enabled, theme, scale, &font);
+        const std::string label = ui::resolveText(checkbox->label, checkbox->locKey);
+        UiDraw::checkbox(r, label.c_str(), checkbox->checked, enabled, theme, scale, &font);
     }
 
     if (const UiSlider* slider = registry.try_get<UiSlider>(entity)) {

@@ -56,6 +56,7 @@ struct UiPanel {
 enum class TextAlign { Left, Center, Right };
 
 // Texto. Si la entidad tiene también UiPanel, se centra dentro de él.
+// Si locKey no es nullptr, el texto visible se obtiene con Loc::tr(locKey).
 struct UiLabel {
     std::string text;
     float fontSize = 16.0f;
@@ -64,6 +65,7 @@ struct UiLabel {
     TextAlign align = TextAlign::Left;
     bool scaled = false;           // multiplica fontSize por la escala de UiLayout
     bool centerVertically = false; // centra el texto en el alto del rect
+    const char* locKey = nullptr;  // clave de localización (opcional)
 };
 
 // Botón con el estilo del tema.
@@ -72,6 +74,7 @@ struct ThemedButton {
     ButtonStyle style = ButtonStyle::Primary;
     int fontSize = 0;
     const char* fontKey = nullptr;
+    const char* locKey = nullptr;
 };
 
 // Botón plano de dos colores con texto centrado.
@@ -80,6 +83,7 @@ struct ColorButton {
     Color normal{};
     Color hover{};
     int fontSize = 16;
+    const char* locKey = nullptr;
 };
 
 // Botón cuadrado con un icono (zoom).
@@ -93,6 +97,7 @@ struct MenuItem {
     const char* sprite = nullptr;
     Color hover{};
     float textOffsetY = 8.0f;
+    const char* locKey = nullptr;
 };
 
 // Barra de progreso (0..1).
@@ -111,6 +116,7 @@ struct UiTextField {
     float cursorTimer = 0.0f;
     float backspaceTimer = 0.0f;
     bool backspaceRepeating = false;
+    const char* placeholderKey = nullptr; // clave de localización del placeholder (opcional)
 };
 
 // Casilla de verificación con etiqueta.
@@ -118,6 +124,7 @@ struct UiCheckbox {
     std::string label;
     bool checked = false;
     const char* fontKey = nullptr;
+    const char* locKey = nullptr;
 };
 
 // Slider horizontal de 0 a 1.

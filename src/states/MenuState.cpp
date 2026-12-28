@@ -7,6 +7,7 @@
 #include "services/ResourceManager.hpp"
 #include "services/AudioManager.hpp"
 #include "services/AppSettings.hpp"
+#include "services/Localization.hpp"
 #include <filesystem>
 #include <vector>
 #include <cmath>
@@ -133,11 +134,10 @@ bool MenuState::loadFontResource(const char* key, const char* relativePath){
 
     std::vector<int> codepoints;
     for (int c = 32; c <= 126; ++c) codepoints.push_back(c);
-    for (int c : {0x00A1, 0x00A9, 0x00BF, 0x00C1, 0x00C9, 0x00CD, 0x00D3,
-                  0x00DA, 0x00DC, 0x00D1, 0x00E1, 0x00E9, 0x00ED, 0x00F3,
-                  0x00FA, 0x00FC, 0x00F1, 0x2191, 0x2193}) {
-        codepoints.push_back(c);
-    }
+    for (int c : Loc::codepoints()) codepoints.push_back(c);
+    for (int c : {0x2191, 0x2193}) codepoints.push_back(c);
+    std::sort(codepoints.begin(), codepoints.end());
+    codepoints.erase(std::unique(codepoints.begin(), codepoints.end()), codepoints.end());
 
     Font font = LoadFontEx(path.c_str(), 64, codepoints.data(), static_cast<int>(codepoints.size()));
 

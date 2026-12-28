@@ -3,6 +3,8 @@
 #include "match/Match.hpp"
 #include "ecs/resources/Events.hpp"
 #include "config/GameConfig.hpp"
+#include "services/Localization.hpp"
+#include "services/LocalizationKeys.hpp"
 #include "world/TerritoryCell.hpp"
 
 #include <raylib.h>
@@ -79,11 +81,11 @@ std::string difficultyName(BotDifficulty difficulty)
 {
     switch (difficulty)
     {
-        case BotDifficulty::VERY_EASY: return "VERY_EASY";
-        case BotDifficulty::EASY:      return "EASY";
-        case BotDifficulty::MEDIUM:    return "MEDIUM";
-        case BotDifficulty::HARD:      return "HARD";
-        case BotDifficulty::EXTREME:   return "EXTREME";
+        case BotDifficulty::VERY_EASY: return Loc::tr(LocKey::Customize::DifficultyVeryEasy);
+        case BotDifficulty::EASY:      return Loc::tr(LocKey::Customize::DifficultyEasy);
+        case BotDifficulty::MEDIUM:    return Loc::tr(LocKey::Customize::DifficultyMedium);
+        case BotDifficulty::HARD:      return Loc::tr(LocKey::Customize::DifficultyHard);
+        case BotDifficulty::EXTREME:   return Loc::tr(LocKey::Customize::DifficultyExtreme);
     }
     return "?";
 }
@@ -92,14 +94,16 @@ std::string difficultyName(BotDifficulty difficulty)
 std::string targetName(const Match& game, const Target& target)
 {
     if (target.isNone()) {
-        return "ninguno";
+        return Loc::tr(LocKey::Debug::None);
     }
     if (target.isLand()) {
-        return "tierra";
+        return Loc::tr(LocKey::Debug::Land);
     }
 
     entt::entity entity = target.getEntity();
-    return entity != entt::null ? format("enemigo: %s", game.info(entity).name.c_str()) : std::string("enemigo");
+    return entity != entt::null
+        ? Loc::fmt(LocKey::Debug::EnemyNamed, {{"name", game.info(entity).name}})
+        : Loc::tr(LocKey::Debug::Enemy);
 }
 
 //version GL
@@ -125,7 +129,7 @@ std::string architectureName()
 #elif defined(__aarch64__) || defined(_M_ARM64)
     return "arm64";
 #else
-    return "otra";
+    return Loc::tr(LocKey::Debug::ArchOther);
 #endif
 }
 
@@ -140,7 +144,7 @@ std::string compilerName()
     if (space != std::string::npos) version.resize(space);
     return version;
 #else
-    return "desconocido";
+    return Loc::tr(LocKey::Debug::Unknown);
 #endif
 }
 
@@ -167,10 +171,11 @@ void endPanel()
     ImGui::PopStyleVar(2);
 }
 
-void section(const char* title)
+void section(const char* key)
 {
+    const std::string title = Loc::tr(key);
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(0.48f, 0.80f, 1.0f, 1.0f), "%s", title);
+    ImGui::TextColored(ImVec4(0.48f, 0.80f, 1.0f, 1.0f), "%s", title.c_str());
     ImGui::Separator();
 }
 
@@ -189,10 +194,23 @@ void kv(const char* label, const std::string& value)
     kv(label, value.c_str());
 }
 
-
-void kvColor(const char* label, const char* id, Color color)
+void kvKey(const char* labelKey, const std::string& value)
 {
-    ImGui::TextDisabled("%s", label);
+    const std::string label = Loc::tr(labelKey);
+    kv(label.c_str(), value);
+}
+
+void kvKey(const char* labelKey, const char* valueKey)
+{
+    const std::string label = Loc::tr(labelKey);
+    const std::string value = Loc::tr(valueKey);
+    kv(label.c_str(), value.c_str());
+}
+
+void kvColor(const char* labelKey, const char* id, Color color)
+{
+    const std::string label = Loc::tr(labelKey);
+    ImGui::TextDisabled("%s", label.c_str());
     ImGui::SameLine(LABEL_WIDTH);
     ImGui::ColorButton(id, toImVec4(color),ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,ImVec2(14.0f, 14.0f));
     ImGui::SameLine();
@@ -265,41 +283,55 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
 
     beginPanel("##debug_game", ImVec2(PANEL_MARGIN, PANEL_MARGIN),GAME_PANEL_WIDTH);
 
-    section("PARTIDA");
-    kv("Entidades", format("%zu  (1 jugador + %zu bots)", entities.size(), alive_bots));
-    kv("Mapa", format("%zu x %zu", map.getWidth(), map.getHeight()));
-    kv("Tipo", (map_type == MapType::MAP_FILE && !map_file.empty())
-        ? format("Archivo: %s", map_file.c_str())
-        : std::string("Procedural (generado)"));
-    kv("Celdas", format("%zu  (tierra %zu · agua %zu)",
-                        map.getCells().size(), land_cells, water_cells));
-    kv("Neutrales", format("%zu celdas", neutral_cells));
-    kv("Tropas iniciales", format("%zu jug. / %zu bots",
-                                  config.initial_troops, config.bot_troops));
-    kv("Interés", format("%.1f %%/s  (limite %.0f)",
-                         game.getInterest(player) * 100.0f,
-                         game.getTroopLimit(player)));
-    kv("Territorio", format("%.2f %%  (%zu / %zu celdas)",
-                            player_percent, player_cells, land_cells));
-    kv("Dificultad bots", format("%s",
-                                 difficultyName(config.difficulty).c_str()));
+    section(LocKey::Debug::SectionGame);
+    kvKey(LocKey::Debug::Entities,
+          Loc::fmt(LocKey::Debug::EntitiesValue,
+                   {{"total", std::to_string(entities.size())}, {"bots", std::to_string(alive_bots)}}));
+    kvKey(LocKey::Debug::Map, format("%zu x %zu", map.getWidth(), map.getHeight()));
+    {
+        const std::string mapType = (map_type == MapType::MAP_FILE && !map_file.empty())
+            ? Loc::fmt(LocKey::Debug::TypeFile, {{"file", map_file}})
+            : Loc::tr(LocKey::Debug::TypeProcedural);
+        kvKey(LocKey::Debug::Type, mapType);
+    }
+    kvKey(LocKey::Debug::Cells,
+          Loc::fmt(LocKey::Debug::CellsValue,
+                   {{"total", std::to_string(map.getCells().size())},
+                    {"land", std::to_string(land_cells)},
+                    {"water", std::to_string(water_cells)}}));
+    kvKey(LocKey::Debug::Neutrals,
+          Loc::fmt(LocKey::Debug::NeutralsValue, {{"count", std::to_string(neutral_cells)}}));
+    kvKey(LocKey::Debug::InitialTroops,
+          Loc::fmt(LocKey::Debug::InitialTroopsValue,
+                   {{"player", std::to_string(config.initial_troops)}, {"bots", std::to_string(config.bot_troops)}}));
+    kvKey(LocKey::Debug::Interest,
+          Loc::fmt(LocKey::Debug::InterestValue,
+                   {{"rate", format("%.1f", game.getInterest(player) * 100.0f)},
+                    {"limit", format("%.0f", game.getTroopLimit(player))}}));
+    kvKey(LocKey::Debug::Territory,
+          Loc::fmt(LocKey::Debug::TerritoryValue,
+                   {{"percent", format("%.2f", player_percent)},
+                    {"cells", std::to_string(player_cells)},
+                    {"land", std::to_string(land_cells)}}));
+    kvKey(LocKey::Debug::BotDifficulty, difficultyName(config.difficulty));
 
-    section("JUGADOR");
-    kv("Nombre", game.info(player).name);
-    kvColor("Color", "##player_color", game.info(player).color);
-    kv("Tropas", format("%zu  (fuel %zu)",
-                        game.troops(player), game.attack(player).fuel));
-    kv("Objetivo", targetName(game, game.attack(player).target));
-    kv("Celdas / frontera", format("%zu / %zu",
-                                   player_cells, game.frontier(player).size()));
+    section(LocKey::Debug::SectionPlayer);
+    kvKey(LocKey::Debug::Name, game.info(player).name);
+    kvColor(LocKey::Debug::Color, "##player_color", game.info(player).color);
+    kvKey(LocKey::Debug::Troops,
+          Loc::fmt(LocKey::Debug::TroopsValue,
+                   {{"troops", std::to_string(game.troops(player))}, {"fuel", std::to_string(game.attack(player).fuel)}}));
+    kvKey(LocKey::Debug::Target, targetName(game, game.attack(player).target));
+    kvKey(LocKey::Debug::CellsFrontier,
+          format("%zu / %zu", player_cells, game.frontier(player).size()));
 
-    section("ALIANZAS");
+    section(LocKey::Debug::SectionAlliances);
     {
         const AllianceManager& alliances = game.getAlliances();
 
-        kv("Aliados", format("%zu", alliances.countAllies(player)));
-        kv("Solicitudes recibidas", format("%zu", alliances.countPendingTo(player)));
-        kv("Solicitudes enviadas", format("%zu", alliances.countPendingFrom(player)));
+        kvKey(LocKey::Debug::Allies, std::to_string(alliances.countAllies(player)));
+        kvKey(LocKey::Debug::RequestsReceived, std::to_string(alliances.countPendingTo(player)));
+        kvKey(LocKey::Debug::RequestsSent, std::to_string(alliances.countPendingFrom(player)));
 
         float cooldown = 0.0f;
         const Target& target = game.attack(player).target;
@@ -308,13 +340,16 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
             cooldown = alliances.cooldownRemaining(player, target.getEntity(), game.getTime());
         }
 
-        kv("Cooldown objetivo",cooldown > 0.0f ? format("%.1f s", cooldown): std::string("ninguno"));
+        const std::string cooldownValue = cooldown > 0.0f
+            ? format("%.1f s", cooldown)
+            : Loc::tr(LocKey::Debug::None);
+        kvKey(LocKey::Debug::TargetCooldown, cooldownValue);
     }
 
-    section("BOTS");
+    section(LocKey::Debug::SectionBots);
     if (alive_bots == 0)
     {
-        kv("Estado", "ninguno vivo");
+        kvKey(LocKey::Debug::State, LocKey::Debug::NoBotsAlive);
     }
     else
     {
@@ -322,7 +357,7 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
         for (std::size_t i = 0; i < shown; ++i)
         {
             entt::entity bot = entities[i + 1];
-            const std::string label = format("Bot %zu", i + 1);
+            const std::string label = Loc::fmt(LocKey::Debug::BotLabel, {{"index", std::to_string(i + 1)}});
             const std::string id = format("##bot_color_%zu", i);
 
             ImGui::TextDisabled("%s", label.c_str());
@@ -333,37 +368,43 @@ void DebugOverlay::drawGamePanel(const Match& game, const GameConfig& config)
                                ImVec2(14.0f, 14.0f));
             ImGui::SameLine();
             const auto bot_cells = owned_cells.find(bot);
-            //t es tropas, c es celdas
-            ImGui::Text("%zu t · %zu c", game.troops(bot),bot_cells != owned_cells.end() ? bot_cells->second : 0);
+            // t es tropas, c es celdas
+            const std::string botValue = Loc::fmt(LocKey::Debug::BotValue,
+                {{"troops", std::to_string(game.troops(bot))},
+                 {"cells", std::to_string(bot_cells != owned_cells.end() ? bot_cells->second : 0)}});
+            ImGui::TextUnformatted(botValue.c_str());
         }
 
         //si no caben se indica que hay mas 
         if (alive_bots > shown)
         {
-            ImGui::TextDisabled("... y %zu bots mas", alive_bots - shown);
+            const std::string more = Loc::fmt(LocKey::Debug::MoreBots, {{"count", std::to_string(alive_bots - shown)}});
+            ImGui::TextDisabled("%s", more.c_str());
         }
     }
-    kv("Eliminados", format("%zu / %zu", eliminated_bots, initial_bots));
+    kvKey(LocKey::Debug::Eliminated, format("%zu / %zu", eliminated_bots, initial_bots));
 
-    section("ESTADO");
-    kv("Tiempo", formatClock(game.getTime()));
-    kv("Semilla", format("%u", game.registry().ctx().get<MatchState>().seed));
-    kv("Fase", game.getPhase() == GamePhase::SPAWN ? "SPAWN" : "PLAYING");
+    section(LocKey::Debug::SectionState);
+    kvKey(LocKey::Debug::Time, formatClock(game.getTime()));
+    kvKey(LocKey::Debug::Seed, format("%u", game.registry().ctx().get<MatchState>().seed));
+    kvKey(LocKey::Debug::Phase, Loc::tr(game.getPhase() == GamePhase::SPAWN
+                                        ? LocKey::Debug::PhaseSpawn
+                                        : LocKey::Debug::PhasePlaying));
     if (game.getPhase() == GamePhase::SPAWN)
     {
-        kv("Inicio en", format("%.1f s", game.getSpawnTimer()));
+        kvKey(LocKey::Debug::SpawnIn, format("%.1f s", game.getSpawnTimer()));
     }
     else
     {
-        kv("Próximo tick", format("%.2f s", next_tick));
+        kvKey(LocKey::Debug::NextTick, format("%.2f s", next_tick));
     }
     if (game.isOver())
     {
-        kv("Resultado", "GAME OVER");
+        kvKey(LocKey::Debug::Result, LocKey::Hud::GameOver);
     }
     else if (game.getWinner() != entt::null)
     {
-        kv("Ganador", game.info(game.getWinner()).name);
+        kvKey(LocKey::Debug::Winner, game.info(game.getWinner()).name);
     }
 
     endPanel();
@@ -381,7 +422,7 @@ void DebugOverlay::drawTechPanel(const Match& game)
 
     beginPanel("##debug_tech", ImVec2(x, PANEL_MARGIN), TECH_PANEL_WIDTH);
 
-    section("RENDIMIENTO");
+    section(LocKey::Debug::SectionPerformance);
     kv("FPS", format("%d", GetFPS()));
     kv("Frame", format("%.2f ms", GetFrameTime() * 1000.0f));
 
@@ -393,52 +434,55 @@ void DebugOverlay::drawTechPanel(const Match& game)
                          nullptr, 0.0f, FLT_MAX, ImVec2(-FLT_MIN, 42.0f));
     }
 
-    kv("Ventana", format("%d x %d", GetScreenWidth(), GetScreenHeight()));
-    kv("Render", format("%d x %d", GetRenderWidth(), GetRenderHeight()));
-    kv("DPI / Hz", format("%.2f / %d Hz",
-                          GetWindowScaleDPI().x,
-                          GetMonitorRefreshRate(GetCurrentMonitor())));
+    kvKey(LocKey::Debug::Window, format("%d x %d", GetScreenWidth(), GetScreenHeight()));
+    kvKey(LocKey::Debug::Render, format("%d x %d", GetRenderWidth(), GetRenderHeight()));
+    kvKey(LocKey::Debug::DpiHz, format("%.2f / %d Hz",
+                                       GetWindowScaleDPI().x,
+                                       GetMonitorRefreshRate(GetCurrentMonitor())));
     kv("OpenGL", openGlName());
 
-    section("SISTEMA");
+    section(LocKey::Debug::SectionSystem);
     if (system.available())
     {
-        kv("CPU proceso", format("%.1f %%", system.processCpuPercent()));
-        kv("CPU sistema", format("%.1f %%", system.systemCpuPercent()));
-        kv("Núcleos", format("%d", SystemStats::cpuCoreCount()));
-        kv("RAM proceso", format("%s / %s pico",
-                                 formatBytes(system.processRssBytes()).c_str(),
-                                 formatBytes(system.processPeakRssBytes()).c_str()));
-        kv("RAM sistema", format("%s / %s libres",
-                                 formatBytes(system.systemAvailableBytes()).c_str(),
-                                 formatBytes(system.systemTotalBytes()).c_str()));
-        kv("Hilos", format("%d", system.threadCount()));
-        kv("Fallos pág.", format("%lu / %lu",
-                                 system.minorFaults(), system.majorFaults()));
+        kvKey(LocKey::Debug::CpuProcess, format("%.1f %%", system.processCpuPercent()));
+        kvKey(LocKey::Debug::CpuSystem, format("%.1f %%", system.systemCpuPercent()));
+        kvKey(LocKey::Debug::Cores, format("%d", SystemStats::cpuCoreCount()));
+        kvKey(LocKey::Debug::RamProcess,
+              Loc::fmt(LocKey::Debug::RamProcessValue,
+                       {{"used", formatBytes(system.processRssBytes())},
+                        {"peak", formatBytes(system.processPeakRssBytes())}}));
+        kvKey(LocKey::Debug::RamSystem,
+              Loc::fmt(LocKey::Debug::RamSystemValue,
+                       {{"available", formatBytes(system.systemAvailableBytes())},
+                        {"total", formatBytes(system.systemTotalBytes())}}));
+        kvKey(LocKey::Debug::Threads, format("%d", system.threadCount()));
+        kvKey(LocKey::Debug::PageFaults, format("%lu / %lu",
+                                                system.minorFaults(), system.majorFaults()));
     }
     else
     {
-        kv("Metricas", "no disponibles (solo Linux)");
+        kvKey(LocKey::Debug::Metrics, LocKey::Debug::MetricsUnavailable);
     }
 
-    section("MAPA (DEBUG)");
+    section(LocKey::Debug::SectionMapDebug);
     std::size_t frontier_total = 0;
     for (entt::entity entity : entities)
     {
         frontier_total += game.frontier(entity).size();
     }
-    kv("Celdas", format("%zu", map.getCells().size()));
-    kv("Memoria celdas",
-       formatBytes(map.getCells().size() * sizeof(TerritoryCell)));
-    kv("Frontera total", format("%zu celdas", frontier_total));
-    kv("Entidades vivas", format("%zu", entities.size()));
+    kvKey(LocKey::Debug::Cells, format("%zu", map.getCells().size()));
+    kvKey(LocKey::Debug::MemoryCells,
+          formatBytes(map.getCells().size() * sizeof(TerritoryCell)));
+    kvKey(LocKey::Debug::FrontierTotal,
+          Loc::fmt(LocKey::Debug::FrontierTotalValue, {{"count", std::to_string(frontier_total)}}));
+    kvKey(LocKey::Debug::LiveEntities, format("%zu", entities.size()));
 
-    section("ENTORNO");
+    section(LocKey::Debug::SectionEnvironment);
     kv("raylib", RAYLIB_VERSION);
     kv("Dear ImGui", IMGUI_VERSION);
-    kv("Compilador", compilerName());
+    kvKey(LocKey::Debug::Compiler, compilerName());
     kv("Build", __DATE__ " " __TIME__);
-    kv("Arquitectura", architectureName());
+    kvKey(LocKey::Debug::Architecture, architectureName());
 
     endPanel();
 }

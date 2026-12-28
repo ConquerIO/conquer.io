@@ -32,6 +32,7 @@ set(CONQUER_SOURCES
     render/MapRenderer.cpp
     services/AppSettings.cpp
     services/AudioManager.cpp
+    services/Localization.cpp
     services/Logger.cpp
     services/ResourceManager.cpp
     services/SystemStats.cpp
