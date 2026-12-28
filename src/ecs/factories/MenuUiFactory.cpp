@@ -2,6 +2,7 @@
 #include "ecs/components/ui/Interaction.hpp"
 #include "ecs/components/ui/Tags.hpp"
 #include "ecs/components/ui/Widget.hpp"
+#include "services/Localization.hpp"
 #include "services/LocalizationKeys.hpp"
 #include "ui/UiFonts.hpp"
 #include "ui/UiText.hpp"
@@ -58,6 +59,23 @@ entt::entity stepper(entt::registry& registry, int screen, Rectangle design, std
     const entt::entity entity = widget(registry, screen, 3, design);
     registry.emplace<UiStepper>(entity, std::to_string(initial), initial, minValue, maxValue, step, digits, UiFonts::Regular);
     registry.emplace<Focusable>(entity);
+    return entity;
+}
+
+// Desplegable con los idiomas del índice; se muestran sus nombres nativos sin traducir.
+entt::entity dropdown(entt::registry& registry, int screen, Rectangle design, int actionBase)
+{
+    // z alto para que la lista abierta quede por encima del resto de widgets de la pantalla.
+    const entt::entity entity = widget(registry, screen, 6, design);
+    UiDropdown data;
+    data.actionBase = actionBase;
+    data.fontKey = UiFonts::Regular;
+    for (const Loc::Language& language : Loc::languages()) {
+        data.options.push_back(language.name);
+    }
+    registry.emplace<UiDropdown>(entity, std::move(data));
+    registry.emplace<Clickable>(entity);
+    registry.emplace<UiSound>(entity);
     return entity;
 }
 
@@ -228,6 +246,11 @@ void createSettings(entt::registry& registry, const UiTheme& theme, Handles& han
     UiLabel value{"", 22.0f, theme.text, UiFonts::Regular, TextAlign::Left, true};
     value.centerVertically = true;
     handles.soundValue = label(registry, Settings, {panel.x + 770.0f, panel.y + 400.0f, 120.0f, 30.0f}, value);
+
+    label(registry, Settings, {x, panel.y + 480.0f, 300.0f, 28.0f},
+          ui::localizedLabel(LocKey::Settings::Language, 24.0f, theme.text, UiFonts::Bold, TextAlign::Left, true));
+    handles.languageDropdown = dropdown(registry, Settings,
+        {panel.x + 90.0f, panel.y + 518.0f, 420.0f, 38.0f}, LanguageFirst);
 
     button(registry, Settings, {panel.x + (panel.width - 200.0f) / 2.0f, panel.y + panel.height - 80.0f, 200.0f, 56.0f},
            LocKey::Common::Back, ButtonStyle::Secondary, 0, SettingsBack);

@@ -49,6 +49,7 @@ inline constexpr const char* DisplayWindowedFullscreen = "settings.display.windo
 inline constexpr const char* DisplayFullscreen = "settings.display.fullscreen";
 inline constexpr const char* Audio = "settings.audio";
 inline constexpr const char* SoundVolume = "settings.sound_volume";
+inline constexpr const char* Language = "settings.language";
 }
 
 namespace Pause {

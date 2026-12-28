@@ -38,6 +38,7 @@ settings.display.windowed_fullscreen=Ventana a pantalla completa
 settings.display.fullscreen=Pantalla completa
 settings.audio=AUDIO
 settings.sound_volume=Volumen del sonido
+settings.language=Idioma
 
 pause.title=PAUSA
 pause.subtitle=La partida está detenida

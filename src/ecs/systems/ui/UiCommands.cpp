@@ -11,6 +11,11 @@ void showScreen(entt::registry& registry, int screen, bool visible)
         if (widgetScreen.id != screen) continue;
         if (visible) registry.emplace_or_replace<Visible>(entity);
         else registry.remove<Visible, Hovered>(entity);
+        // Al mostrar u ocultar la pantalla, los desplegables vuelven a cerrarse.
+        if (UiDropdown* dropdown = registry.try_get<UiDropdown>(entity)) {
+            dropdown->open = false;
+            dropdown->highlighted = -1;
+        }
     }
 }
 

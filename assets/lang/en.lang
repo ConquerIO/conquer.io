@@ -36,6 +36,7 @@ settings.display.windowed_fullscreen=Windowed fullscreen
 settings.display.fullscreen=Fullscreen
 settings.audio=AUDIO
 settings.sound_volume=Sound volume
+settings.language=Language
 
 pause.title=PAUSE
 pause.subtitle=The game is paused

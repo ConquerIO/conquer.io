@@ -173,6 +173,22 @@ void drawWidget(const entt::registry& registry, entt::entity entity, const UiThe
         UiDraw::slider(r, slider->value, theme, scale);
     }
 
+    if (const UiDropdown* dropdown = registry.try_get<UiDropdown>(entity)) {
+        if (!dropdown->options.empty()) {
+            const Font& font = UiDraw::fontOrDefault(dropdown->fontKey);
+            const int selected = std::clamp(dropdown->selected, 0, static_cast<int>(dropdown->options.size()) - 1);
+            UiDraw::dropdownBox(r, dropdown->options[selected].c_str(), dropdown->open, hovered,
+                                theme, scale, &font);
+            if (dropdown->open) {
+                for (int i = 0; i < static_cast<int>(dropdown->options.size()); ++i) {
+                    UiDraw::dropdownOption(UiDraw::dropdownOptionRect(r, i), dropdown->options[i].c_str(),
+                                           i == selected, i == dropdown->highlighted,
+                                           theme, scale, &font);
+                }
+            }
+        }
+    }
+
     if (const UiStepper* stepper = registry.try_get<UiStepper>(entity)) {
         const Font& font = UiDraw::fontOrDefault(stepper->fontKey);
         UiDraw::stepper(r, stepper->value.c_str(), registry.all_of<Focused>(entity), theme, scale, &font);

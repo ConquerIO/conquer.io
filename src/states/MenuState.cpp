@@ -255,6 +255,16 @@ void MenuState::syncUi()
         AudioManager::setSfxVolume(AppSettings::sfxVolume);
     }
     ui::setText(ui, handles.soundValue, TextFormat("%d%%", static_cast<int>(std::lround(sound.value * 100.0f))));
+
+    // El desplegable de idioma refleja el idioma activo en Loc.
+    const std::vector<Loc::Language>& languages = Loc::languages();
+    UiDropdown& languageDropdown = ui.get<UiDropdown>(handles.languageDropdown);
+    for (int i = 0; i < static_cast<int>(languages.size()); ++i) {
+        if (languages[i].code == Loc::language()) {
+            languageDropdown.selected = i;
+            break;
+        }
+    }
 }
 
 //--- handelinputs de menu, personalizacion y settings ---
@@ -362,8 +372,15 @@ void MenuState::handleCustomizationInput(){
 }
 
 void MenuState::handleSettingsInput(){
+    UiDropdown& languageDropdown = ui.get<UiDropdown>(handles.languageDropdown);
     if (IsKeyPressed(KEY_ESCAPE)) {
-        ui::showScreen(ui, menu_ui::Settings, false);
+        if (languageDropdown.open) {
+            // Primero se cierra el desplegable; el siguiente ESC cierra los ajustes.
+            languageDropdown.open = false;
+            languageDropdown.highlighted = -1;
+        } else {
+            ui::showScreen(ui, menu_ui::Settings, false);
+        }
         return;
     }
 
@@ -371,6 +388,17 @@ void MenuState::handleSettingsInput(){
 
     const auto result = ui_input_system::processScreen(ui, menu_ui::Settings, mouse);
     for (int action : result.actions) {
+        //idioma
+        if (action >= menu_ui::LanguageFirst
+            && action < menu_ui::LanguageFirst + static_cast<int>(Loc::languages().size())) {
+            const std::vector<Loc::Language>& languages = Loc::languages();
+            const int index = action - menu_ui::LanguageFirst;
+            if (Loc::setLanguage(languages[index].code)) {
+                AppSettings::language = languages[index].code;
+            }
+            syncUi();
+            break;
+        }
         //pantalla
         if (action >= menu_ui::DisplayModeFirst && action < menu_ui::DisplayModeFirst + menu_ui::DISPLAY_MODE_COUNT) {
             pending_display_mode = static_cast<DisplayMode>(action - menu_ui::DisplayModeFirst);

@@ -3,6 +3,7 @@
 #include <raylib.h>
 #include <entt/entt.hpp>
 #include <string>
+#include <vector>
 
 // Componentes de los widgets de la interfaz (registry propio de cada estado).
 
@@ -131,6 +132,16 @@ struct UiCheckbox {
 struct UiSlider {
     float value = 1.0f;
     bool dragging = false;
+};
+
+// Desplegable de opciones. Al elegir la opción i emite la acción actionBase + i.
+struct UiDropdown {
+    std::vector<std::string> options; // textos mostrados (p. ej. nombres nativos de idioma)
+    int selected = 0;
+    int highlighted = -1; // opción resaltada cuando la lista está abierta
+    bool open = false;
+    int actionBase = 0;
+    const char* fontKey = nullptr;
 };
 
 // Contador numérico con botones - y + y campo editable.
