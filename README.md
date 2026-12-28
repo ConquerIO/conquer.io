@@ -65,6 +65,7 @@ Entre los datos contemplados se encuentran:
 |---|---|
 | **C++** | Lógica y sistemas del juego |
 | **raylib** | Ventana, gráficos, entrada y renderizado |
+| **EnTT** | Entity Component System: entidades, componentes, sistemas y eventos |
 | **ImGui** | Interfaz del overlay de depuración |
 | **rlImGui** | Integración de ImGui con raylib |
 | **Emscripten** | Compilación a WebAssembly para la versión web |
@@ -107,6 +108,12 @@ Y para ejecutar lanza el ejecutable:
 ./game
 ```
 
+Cada partida usa una semilla aleatoria, que se muestra en el panel de depuración (`F1`) y en el log (`Semilla de la partida: N`). Para repetir exactamente una partida (mismo mapa, mismos bots y mismas decisiones de la IA si juegas igual) arranca el juego con esa semilla:
+
+```bash
+./game --seed 12345
+```
+
 ### Compilar con Makefile
 
 Alternativa a los scripts, con compilación incremental (solo recompila lo que ha cambiado):
@@ -124,6 +131,7 @@ make clean      # borra build/, build-web/ y el binario
 | `make run` | Compila y ejecuta `./game`. |
 | `make clean` | Borra `build/`, `build-web/` y el binario. |
 | `make ARCH=arm64` | Fuerza la arquitectura (`x86` o `arm64`). Por defecto se detecta con `uname -m`. |
+| `make VERIFY=1` | Activa `CONQUER_VERIFY_COUNTS`: comprueba en cada frame que los contadores de celdas cuadran con el mapa (lento, solo para pruebas; requiere `make clean` al cambiarlo). Con CMake: `-DCONQUER_VERIFY_COUNTS=ON`. |
 | `make web`, `make web-serve`, `make web-chrome` | Versión web (ver [más abajo](#versión-web-emscripten)). |
 | `make ccache-stats` | Muestra las estadísticas de ccache. |
 | `make clean-ccache-stats` | Pone a cero las estadísticas de ccache (conserva la caché). |
@@ -186,6 +194,39 @@ Limitaciones de la versión web:
 - El botón SALIR del menú está oculto.
 - El overlay `F1` no muestra estadísticas del sistema (no existe `/proc` en el navegador).
 - Solo hay controles de ratón y teclado.
+
+## Arquitectura
+
+El juego sigue el patrón **ECS (Entity Component System)** con [EnTT](https://github.com/skypjack/entt) (cabecera única en `vendor/include/entt/`):
+
+- **Entidades**: identificadores (`entt::entity`) sin lógica. Cada nación (jugador y bots), barco y desembarco es una entidad, igual que cada widget de la interfaz.
+- **Componentes**: estructuras de datos simples que se asocian a las entidades (`Troops`, `Territory`, `Attack`, `BotBrain`, `Boat`, `UiRect`...).
+- **Sistemas**: funciones libres que recorren las entidades con ciertos componentes y aplican las reglas (expansión, crecimiento, IA, barcos, layout y dibujo de la UI...).
+- **Recursos**: datos globales de la partida guardados en `registry.ctx()` (mapa, alianzas, estado de la partida, pathfinder, el generador aleatorio con semilla, `Random`, del que sale toda la aleatoriedad de la partida, y `MapTopology`, con las masas de tierra y los cuerpos de agua del mapa para responder sin recorrerlo si hay ruta en barco o qué islas siguen libres).
+- **Eventos**: los sistemas encolan eventos (`AllianceEvent`, `NationEliminated`, `MatchEnded`) en un `entt::dispatcher` y la interfaz se suscribe a ellos.
+
+`match/Match` es la dueña del registry de la partida y ejecuta los sistemas en orden en cada `update()`. Cada estado (`MenuState`, `MainGameState`) tiene además su propio registry para la interfaz.
+
+```
+src/
+├── main.cpp
+├── app/            máquina de estados (StateMachine, GameState)
+├── states/         pantallas: MenuState y MainGameState
+├── config/         configuración de la partida y dificultad de los bots
+├── world/          mapa, generación procedural y pathfinding por agua
+├── match/          Match: registry de la partida y orden de los sistemas
+├── ecs/
+│   ├── components/ game/ (naciones, ataques, barcos...)  ui/ (widgets e interacción)
+│   ├── systems/    game/ (spawn, IA, expansión, barcos...)  ui/ (layout, input, render, avisos)
+│   ├── resources/  estado de la partida, alianzas y eventos
+│   ├── queries/    consultas de solo lectura (naciones, territorio, agua)
+│   └── factories/  creación de naciones, barcos y pantallas de la interfaz
+├── render/         dibujo del mapa, HUD y overlay de depuración
+├── ui/             tema, escalado, sprites, fuentes y dibujo de widgets
+└── services/       ajustes, audio, logs, recursos y estadísticas del sistema
+```
+
+Para añadir una mecánica nueva, lo habitual es crear sus componentes en `ecs/components/`, un sistema en `ecs/systems/` y llamarlo desde `Match::update()` en el punto adecuado del orden.
 
 ## Desarrollo y contribuciones
 
