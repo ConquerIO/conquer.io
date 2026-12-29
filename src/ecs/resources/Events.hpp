@@ -15,6 +15,13 @@ struct AllianceEvent {
     std::string otherName;
 };
 
+struct RecommendationEvent {
+    enum class Type { Accepted, Rejected, Invalid };
+    Type type;
+    std::string botName;
+    std::string targetName;
+};
+
 // Una nación ha perdido todo su territorio y sale de la partida.
 struct NationEliminated {
     entt::entity nation = entt::null; // ya destruida al entregarse el evento

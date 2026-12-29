@@ -5,6 +5,7 @@
 #include "ecs/queries/TerritoryQueries.hpp"
 #include "ecs/queries/WaterQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
+#include "ecs/resources/Events.hpp"
 #include "ecs/resources/MatchState.hpp"
 #include "ecs/resources/Random.hpp"
 #include "world/MapTopology.hpp"
@@ -159,12 +160,61 @@ bool findNeutralBoatTarget(entt::registry& registry, entt::entity owner, int& ou
     return false;
 }
 
+bool tryUseRecommendation(entt::registry& registry, entt::entity bot, Decision& decision){
+    BotBrain& brain = registry.get<BotBrain>(bot);
+    const entt::entity target = brain.recommended_target;
+    if (target == entt::null){
+        return false;
+    }
+
+    const std::string targetName = brain.recommended_target_name;
+    brain.recommended_target = entt::null;
+    brain.recommended_target_name.clear();
+
+    const AllianceManager& alliances = registry.ctx().get<AllianceManager>();
+    const entt::entity player = nation::player(registry);
+    if (!alliances.areAllied(player, bot)) {
+        return false;
+    }
+
+    const bool targetAlive = nation::alive(registry, target) && nation::cellCount(registry, target) > 0;
+    const bool validTarget = targetAlive && target != bot && target != player && !alliances.areAllied(bot, target);
+    const bool landBorder = validTarget && territory::hasLandBorder(registry, bot, target);
+    const bool waterRoute = validTarget && !landBorder && water::canTravelByWater(registry, bot, target);
+
+    const std::string botName = registry.get<NationInfo>(bot).name;
+    if (!validTarget || (!landBorder && !waterRoute)) {
+        enqueueEvent(registry, RecommendationEvent{RecommendationEvent::Type::Invalid, botName, targetName});
+        return false;
+    }
+
+    const BotTuning& tuning = registry.ctx().get<BotTuning>();
+    Random& random = registry.ctx().get<Random>();
+    if (random.uniform01() > tuning.recommendation_accept_chance) {
+        enqueueEvent(registry, RecommendationEvent{RecommendationEvent::Type::Rejected, botName, targetName});
+        return false;
+    }
+
+    if (landBorder) {
+        decision.target = Target::enemy(target);
+    } 
+    else {
+        decision.boat_target = target;
+    }
+    enqueueEvent(registry, RecommendationEvent{RecommendationEvent::Type::Accepted, botName, targetName});
+    return true;
+}
+
 Decision chooseTarget(entt::registry& registry, entt::entity owner)
 {
     const BotTuning& tuning = registry.ctx().get<BotTuning>();
     Random& random = registry.ctx().get<Random>();
     BotBrain& brain = registry.get<BotBrain>(owner);
     Decision decision;
+
+    if (tryUseRecommendation(registry, owner, decision)) {
+        return decision;
+    }
 
     if (shouldTryNavalDiversion(brain, tuning)) {
         if (findNeutralBoatTarget(registry, owner, decision.neutral_x, decision.neutral_y)) {
@@ -271,6 +321,7 @@ void resetBrain(BotBrain& brain, const BotTuning& tuning, Random& random)
         : 0.0f;
     brain.attacks_until_naval = tuning.naval_diversion_interval;
     brain.recommended_target = entt::null;
+    brain.recommended_target_name.clear();
 }
 
 void update(entt::registry& registry, float deltaTime)

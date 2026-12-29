@@ -239,7 +239,9 @@ bool Match::recommendAttack(entt::entity bot, entt::entity target){
     if (!canRecommendAttack(bot, target)){
         return false;
     }
-    reg.get<BotBrain>(bot).recommended_target = target;
+    BotBrain& brain = reg.get<BotBrain>(bot);
+    brain.recommended_target = target;
+    brain.recommended_target_name = reg.get<NationInfo>(target).name;
     return true;
 }
 
