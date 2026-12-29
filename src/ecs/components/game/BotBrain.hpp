@@ -1,4 +1,6 @@
 #pragma once
+#include <entt/entt.hpp>
+#include <string>
 
 // Estado de la IA de un bot (la configuración está en BotTuning, en el contexto).
 struct BotBrain {
@@ -8,4 +10,6 @@ struct BotBrain {
     float alliance_timer = 0.0f;
     float donation_timer = 0.0f;
     int attacks_until_naval = 5;
+    entt::entity recommended_target = entt::null;
+    std::string recommended_target_name;
 };

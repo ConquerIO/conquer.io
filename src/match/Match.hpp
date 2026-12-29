@@ -77,6 +77,10 @@ public:
     bool canBoatToNeutral(entt::entity owner, int x, int y);
     bool isNeutralLandReachableByLand(entt::entity owner, int x, int y) const;
 
+    bool isAlliedBot(entt::entity entity) const;
+    bool canRecommendAttack(entt::entity bot, entt::entity target) const;
+    bool recommendAttack(entt::entity bot, entt::entity target);
+
     entt::registry& registry() { return reg; }
     const entt::registry& registry() const { return reg; }
 

@@ -58,6 +58,7 @@ class MainGameState : public GameState
         bool playerIsAdjacentTo(entt::entity enemy) const;
         void executeContextAttack();
         void executeContextBoat();
+        void executeContextObjective();
         void executeContextDonation();
         void executeContextAlliance();
         
@@ -81,11 +82,14 @@ class MainGameState : public GameState
 
         void renderKeyHints();
 
+        void renderRecommendationPrompt();
+
         // Suscriptores de los eventos de la partida
         void onAllianceEvent(const AllianceEvent& event);
+        void onRecommendationEvent(const RecommendationEvent& event);
         void onMatchEnded(const MatchEnded& event);
 
-        void showAllianceToast(const std::string& message);
+        void showToast(const std::string& message);
 
         // Menú contextual sobre una celda del mapa (-1 = cerrado)
         int context_cell = -1;
@@ -94,4 +98,8 @@ class MainGameState : public GameState
         void openContextMenu(int cellIndex);
         void closeContextMenu();
         void syncContextMenu();
+
+        entt::entity recommendation_bot = entt::null;
+        void handleRecommendationSelectionInput();
+        void cancelRecommendationSelection();
 };

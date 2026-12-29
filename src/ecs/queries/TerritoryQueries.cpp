@@ -137,6 +137,40 @@ entt::entity randomNeighbor(entt::registry& registry, entt::entity owner, bool a
     return neighbors[registry.ctx().get<Random>().index(neighbors.size())];
 }
 
+bool hasLandBorder(const entt::registry& registry, entt::entity owner, entt::entity other){
+    if (owner == entt::null || other == entt::null || owner == other) {
+        return false;
+    }
+    if (!registry.valid(owner) || !registry.valid(other)){
+        return false;
+    }
+
+    const Frontier* frontier = registry.try_get<Frontier>(owner);
+    if (frontier == nullptr) {
+        return false;
+    }
+
+    const Map& map = registry.ctx().get<Map>();
+    const int columns = static_cast<int>(map.getWidth());
+    const int rows = static_cast<int>(map.getHeight());
+
+    for (const Cell& cell : frontier->cells) {
+        for (int i = 0; i < 4; ++i) {
+            const int nx = cell.first + NEIGHBOR_X[i];
+            const int ny = cell.second + NEIGHBOR_Y[i];
+            if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) {
+                continue;
+            }
+
+            if (map.getCell(nx, ny).owner == other){
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 entt::entity findCoordinatedTarget(const entt::registry& registry, entt::entity owner)
 {
     const Map& map = registry.ctx().get<Map>();

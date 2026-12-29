@@ -209,6 +209,42 @@ bool Match::isNeutralLandReachableByLand(entt::entity owner, int x, int y) const
     return water::isNeutralLandReachableByLand(reg, owner, x, y);
 }
 
+bool Match::isAlliedBot(entt::entity entity) const{
+    if (entity == entt::null || !reg.valid(entity) || !reg.all_of<BotBrain>(entity)){
+        return false;
+    }
+    return reg.ctx().get<AllianceManager>().areAllied(getPlayer(), entity);
+}
+
+bool Match::canRecommendAttack(entt::entity bot, entt::entity target) const{
+    if (!isAlliedBot(bot)){
+        return false;
+    }
+    if (!nation::alive(reg, target) || nation::cellCount(reg, target) == 0){
+        return false;
+    }
+    if (target == bot || target == getPlayer()){
+        return false;
+    }
+
+    const AllianceManager& alliances = reg.ctx().get<AllianceManager>();
+    if (alliances.areAllied(bot, target)){
+        return false;
+    }
+
+    return territory::hasLandBorder(reg, bot, target) || water::canTravelByWater(reg, bot, target);
+}
+
+bool Match::recommendAttack(entt::entity bot, entt::entity target){
+    if (!canRecommendAttack(bot, target)){
+        return false;
+    }
+    BotBrain& brain = reg.get<BotBrain>(bot);
+    brain.recommended_target = target;
+    brain.recommended_target_name = reg.get<NationInfo>(target).name;
+    return true;
+}
+
 #ifdef CONQUER_VERIFY_COUNTS
 // Solo para pruebas: compara los contadores incrementales (celdas y costa de
 // cada nación) con un recorrido completo del mapa.
