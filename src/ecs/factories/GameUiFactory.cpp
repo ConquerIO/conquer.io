@@ -17,7 +17,7 @@ namespace {
 // Medidas del menú contextual
 constexpr float MENU_WIDTH = 190.0f;
 constexpr float MENU_ITEM_HEIGHT = 34.0f;
-constexpr int MENU_ITEM_COUNT = 4;
+constexpr int MENU_ITEM_COUNT = 5;
 constexpr float MENU_PADDING = 6.0f;
 constexpr float MENU_OFFSET = 4.0f;   // distancia del clic a la esquina
 constexpr float MENU_HEADER = 22.0f;
@@ -208,6 +208,7 @@ void createContextMenu(entt::registry& registry, Handles& handles)
     const ItemSpec items[MENU_ITEM_COUNT] = {
         {&handles.menuAttack,   LocKey::Context::Attack,   UiSprites::Sword,     Color{45, 120, 60, 255}, 7.0f, MenuAttack},
         {&handles.menuBoat,     LocKey::Context::Boat,     UiSprites::Ship,      Color{45, 120, 60, 255}, 8.0f, MenuBoat},
+        {&handles.menuObjective, LocKey::Context::Objective, UiSprites::Target,  Color{45, 90, 140, 255}, 8.0f, MenuObjective},
         {&handles.menuDonate,   LocKey::Context::Donate,   UiSprites::Money,     Color{45, 90, 140, 255}, 8.0f, MenuDonate},
         {&handles.menuAlliance, LocKey::Context::Alliance, UiSprites::Handshake, Color{90, 70, 140, 255}, 8.0f, MenuAlliance},
     };

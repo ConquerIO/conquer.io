@@ -10,6 +10,7 @@ namespace UiSprites{
     inline constexpr const char* Ship= "ui.sprite.ship";
     inline constexpr const char* ZoomIn= "ui.sprite.zoom.in";
     inline constexpr const char* ZoomOut = "ui.sprite.zoom.out";
+    inline constexpr const char* Target = "ui.sprite.target";
 
     void load();
 

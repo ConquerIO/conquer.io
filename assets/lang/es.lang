@@ -70,8 +70,15 @@ alliance.event.accepted={name} ha aceptado la alianza
 alliance.event.rejected={name} ha rechazado la alianza
 alliance.event.broken=Alianza rota con {name}
 
+recommendation.select_prompt=Selecciona a un enemigo en el mapa
+recommendation.sent=Recomendación enviada a {bot}: atacar a {target}
+recommendation.accepted={bot} aceptó tu recomendación y atacará a {target}
+recommendation.rejected={bot} rechazó tu recomendación
+recommendation.invalid=La recomendación sobre {target} ya no es válida
+
 context.attack=Atacar
 context.boat=Barco
+context.objective=Objetivo
 context.donate=Donar
 context.alliance=Alianza
 context.land=Tierra

@@ -68,8 +68,15 @@ alliance.event.accepted={name} accepted the alliance
 alliance.event.rejected={name} rejected the alliance
 alliance.event.broken=Alliance broken with {name}
 
+recommendation.select_prompt=Select an enemy on the map
+recommendation.sent=Recommendation sent to {bot}: attack {target}
+recommendation.accepted={bot} accepted your recommendation and will attack {target}
+recommendation.rejected={bot} rejected your recommendation
+recommendation.invalid=The recommendation against {target} is no longer valid
+
 context.attack=Attack
 context.boat=Boat
+context.objective=Objective
 context.donate=Donate
 context.alliance=Alliance
 context.land=Land

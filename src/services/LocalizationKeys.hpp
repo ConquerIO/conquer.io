@@ -91,9 +91,18 @@ inline constexpr const char* EventBroken = "alliance.event.broken";
 namespace Context {
 inline constexpr const char* Attack = "context.attack";
 inline constexpr const char* Boat = "context.boat";
+inline constexpr const char* Objective = "context.objective";
 inline constexpr const char* Donate = "context.donate";
 inline constexpr const char* Alliance = "context.alliance";
 inline constexpr const char* Land = "context.land";
+}
+
+namespace Recommendation {
+inline constexpr const char* SelectPrompt = "recommendation.select_prompt";
+inline constexpr const char* Sent = "recommendation.sent";
+inline constexpr const char* Accepted = "recommendation.accepted";
+inline constexpr const char* Rejected = "recommendation.rejected";
+inline constexpr const char* Invalid = "recommendation.invalid";
 }
 
 namespace Hud {

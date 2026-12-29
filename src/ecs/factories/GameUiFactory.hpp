@@ -28,6 +28,7 @@ enum Action : int {
     AllianceReject,
     MenuAttack,
     MenuBoat,
+    MenuObjective,
     MenuDonate,
     MenuAlliance,
 };
@@ -48,6 +49,7 @@ struct Handles {
     entt::entity menuTitle = entt::null;
     entt::entity menuAttack = entt::null;
     entt::entity menuBoat = entt::null;
+    entt::entity menuObjective = entt::null;
     entt::entity menuDonate = entt::null;
     entt::entity menuAlliance = entt::null;
 };

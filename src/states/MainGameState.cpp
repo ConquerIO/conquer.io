@@ -43,6 +43,7 @@ MainGameState::MainGameState(std::string playerName, Color playerColor, const Ga
     // Suscripción a los eventos de la partida (se entregan al final de Match::update)
     entt::dispatcher& events = game.events();
     events.sink<AllianceEvent>().connect<&MainGameState::onAllianceEvent>(*this);
+    events.sink<RecommendationEvent>().connect<&MainGameState::onRecommendationEvent>(*this);
     events.sink<MatchEnded>().connect<&MainGameState::onMatchEnded>(*this);
     events.sink<NationEliminated>().connect<&DebugOverlay::onNationEliminated>(debug_overlay);
 
@@ -66,6 +67,7 @@ void MainGameState::init()
     dragging_camera = false;
     camera_drag_distance = 0.0f;
     closeContextMenu();
+    cancelRecommendationSelection();
     ui::showScreen(ui, game_ui::Pause, false);
     ui::showScreen(ui, game_ui::QuitConfirm, false);
     ui::setHidden(ui, ui_handles.toast, true);
@@ -122,6 +124,28 @@ void MainGameState::renderKeyHints()
 
     const float y = slider.y + (slider.height - measure.y) * 0.5f;
     DrawTextEx(font, text.c_str(), Vector2{x, y}, size, 1.0f, ui_theme.textMuted);
+}
+
+void MainGameState::renderRecommendationPrompt()
+{
+    if (recommendation_bot == entt::null || !game.isAlliedBot(recommendation_bot)) return;
+
+    Font* regular = ResourceManager::getFont(UiFonts::Regular);
+    const Font& font = regular ? *regular : GetFontDefault();
+
+    const std::string text = Loc::tr(LocKey::Recommendation::SelectPrompt);
+    const float scale = ui_layout.scale;
+    const float size = 22.0f * scale;
+    const Vector2 measure = MeasureTextEx(font, text.c_str(), size, 1.0f);
+    const float paddingX = 20.0f * scale;
+    const float paddingY = 10.0f * scale;
+    const float x = (static_cast<float>(GetScreenWidth()) - measure.x) * 0.5f;
+    const float y = 128.0f * scale;
+
+    const Rectangle panel{x - paddingX, y - paddingY, measure.x + paddingX * 2.0f, measure.y + paddingY * 2.0f};
+    DrawRectangleRounded(panel, 0.25f, 8, Fade(Color{24, 29, 36, 255}, 0.90f));
+    DrawRectangleRoundedLines(panel, 0.25f, 8, Color{110, 140, 165, 255});
+    DrawTextEx(font, text.c_str(), Vector2{x, y}, size, 1.0f, RAYWHITE);
 }
 
 void MainGameState::handlePauseInput()
@@ -224,6 +248,19 @@ void MainGameState::handleInput()
         applyZoomStep(wheel);
     }
 
+    if (recommendation_bot != entt::null)
+    {
+        if (!game.isAlliedBot(recommendation_bot))
+        {
+            cancelRecommendationSelection();
+        }
+        else
+        {
+            handleRecommendationSelectionInput();
+            return;
+        }
+    }
+
     if (!contextMenuOpen() && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
     {
         dragging_camera = true;
@@ -304,10 +341,11 @@ void MainGameState::handleInput()
 
         for (int action : result.actions) {
             switch (action) {
-                case game_ui::MenuAttack:   executeContextAttack(); break;
-                case game_ui::MenuBoat:     executeContextBoat(); break;
-                case game_ui::MenuDonate:   executeContextDonation(); break;
-                case game_ui::MenuAlliance: executeContextAlliance(); break;
+                case game_ui::MenuAttack:    executeContextAttack(); break;
+                case game_ui::MenuBoat:      executeContextBoat(); break;
+                case game_ui::MenuObjective: executeContextObjective(); break;
+                case game_ui::MenuDonate:    executeContextDonation(); break;
+                case game_ui::MenuAlliance:  executeContextAlliance(); break;
             }
         }
 
@@ -536,7 +574,7 @@ void MainGameState::executeContextAlliance(){
         game.getTime() + 1.0f);
 
     if (sent) {
-        showAllianceToast(Loc::fmt(LocKey::Alliance::ToastSent, {{"name", game.info(target).name}}));
+        showToast(Loc::fmt(LocKey::Alliance::ToastSent, {{"name", game.info(target).name}}));
     }
 
     closeContextMenu();
@@ -564,12 +602,12 @@ bool MainGameState::handleAlliancePanelInput(){
     for (int action : result.actions) {
         if (action == game_ui::AllianceAccept) {
             game.getAlliances().accept(player, requester, game.getTime());
-            showAllianceToast(Loc::fmt(LocKey::Alliance::ToastAccepted, {{"name", game.info(requester).name}}));
+            showToast(Loc::fmt(LocKey::Alliance::ToastAccepted, {{"name", game.info(requester).name}}));
             return true;
         }
         if (action == game_ui::AllianceReject) {
             game.getAlliances().reject(player, requester, game.getTime());
-            showAllianceToast(Loc::fmt(LocKey::Alliance::ToastRejected, {{"name", game.info(requester).name}}));
+            showToast(Loc::fmt(LocKey::Alliance::ToastRejected, {{"name", game.info(requester).name}}));
             return true;
         }
     }
@@ -593,10 +631,51 @@ bool MainGameState::modalOpen() const
 // Abre la pausa o la confirmación de salida con `selected` elegido para el teclado.
 void MainGameState::openModal(int screen, entt::entity selected)
 {
+    cancelRecommendationSelection();
     ui::showScreen(ui, screen, true);
     ui::select(ui, selected);
     dragging_camera = false;
     dragging_attack_slider = false;
+}
+
+void MainGameState::cancelRecommendationSelection()
+{
+    recommendation_bot = entt::null;
+}
+
+void MainGameState::handleRecommendationSelectionInput()
+{
+    if (recommendation_bot == entt::null) return;
+
+    if (IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+    {
+        cancelRecommendationSelection();
+        return;
+    }
+
+    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
+
+    const Vector2 mouse = GetMousePosition();
+    if (CheckCollisionPointRec(mouse, getAttackSliderBounds())) return;
+
+    const std::pair<int, int> coordinates = getCellCoordinates(mouse);
+    const int column = coordinates.first;
+    const int row = coordinates.second;
+    if (column < 0 || row < 0) return;
+
+    const TerritoryCell& cell = game.getMap().getCell(
+        static_cast<std::size_t>(column), static_cast<std::size_t>(row));
+    if (cell.isWater || cell.owner == entt::null) return;
+    if (cell.owner == game.getPlayer() || cell.owner == recommendation_bot) return;
+    if (!game.canRecommendAttack(recommendation_bot, cell.owner)) return;
+
+    const entt::entity bot = recommendation_bot;
+    if (!game.recommendAttack(bot, cell.owner)) return;
+
+    const std::string botName = game.info(bot).name;
+    const std::string targetName = game.info(cell.owner).name;
+    cancelRecommendationSelection();
+    showToast(Loc::fmt(LocKey::Recommendation::Sent, {{"bot", botName}, {"target", targetName}}));
 }
 
 bool MainGameState::contextMenuOpen() const
@@ -674,16 +753,18 @@ void MainGameState::syncContextMenu()
     const std::size_t donation = static_cast<std::size_t>(static_cast<float>(donorTroops) * attack_percent / 100.0f);
     const bool canDonate = target != entt::null && target != player && donorTroops > 1 && donation > 0;
     const bool canAttack = attack_percent > 0 && isCellAttackable(column, row);
+    const bool canObjective = game.isAlliedBot(target);
 
     ui::setText(ui, ui_handles.menuTitle, target == entt::null ? Loc::tr(LocKey::Context::Land) : game.info(target).name);
     ui::setText(ui, ui_handles.menuAlliance, allyLabel);
     ui::setEnabled(ui, ui_handles.menuAttack, canAttack);
     ui::setEnabled(ui, ui_handles.menuBoat, context_boat_available);
+    ui::setEnabled(ui, ui_handles.menuObjective, canObjective);
     ui::setEnabled(ui, ui_handles.menuDonate, canDonate);
     ui::setEnabled(ui, ui_handles.menuAlliance, canAlly);
 }
 
-void MainGameState::showAllianceToast(const std::string& message){
+void MainGameState::showToast(const std::string& message){
     toast_system::show(ui, ui_handles.toast, message);
 }
 
@@ -723,6 +804,35 @@ void MainGameState::executeContextBoat(){
     }
 
     closeContextMenu();
+}
+
+void MainGameState::executeContextObjective()
+{
+    const int index = context_cell;
+    if (index < 0) {
+        closeContextMenu();
+        return;
+    }
+
+    const int width = static_cast<int>(game.getMap().getWidth());
+    const int column = index % width;
+    const int row = index / width;
+    if (column < 0 || row < 0 || column >= width || row >= static_cast<int>(game.getMap().getHeight())) {
+        closeContextMenu();
+        return;
+    }
+
+    const TerritoryCell& cell = game.getMap().getCell(column, row);
+    const entt::entity bot = cell.owner;
+    if (!game.isAlliedBot(bot)) {
+        closeContextMenu();
+        return;
+    }
+
+    closeContextMenu();
+    recommendation_bot = bot;
+    dragging_camera = false;
+    dragging_attack_slider = false;
 }
 
 void MainGameState::executeContextAttack()
@@ -769,6 +879,13 @@ void MainGameState::update(float deltaTime)
     // Los eventos de la partida llegan durante update() a onAllianceEvent/onMatchEnded.
     game.update(deltaTime);
 
+    if (recommendation_bot != entt::null
+        && (game.isOver() || game.getWinner() != entt::null
+            || !game.isAlliedBot(recommendation_bot)))
+    {
+        cancelRecommendationSelection();
+    }
+
     const int maxAttackPercent =static_cast<int>(game.maxAttackRatio() * 100.0f + 0.5f);
     if (attack_percent > maxAttackPercent) {
         attack_percent = maxAttackPercent;
@@ -784,13 +901,29 @@ void MainGameState::onAllianceEvent(const AllianceEvent& event)
 {
     switch (event.type){
         case AllianceEvent::Type::Accepted:
-            showAllianceToast(Loc::fmt(LocKey::Alliance::EventAccepted, {{"name", event.otherName}}));
+            showToast(Loc::fmt(LocKey::Alliance::EventAccepted, {{"name", event.otherName}}));
             break;
         case AllianceEvent::Type::Rejected:
-            showAllianceToast(Loc::fmt(LocKey::Alliance::EventRejected, {{"name", event.otherName}}));
+            showToast(Loc::fmt(LocKey::Alliance::EventRejected, {{"name", event.otherName}}));
             break;
         case AllianceEvent::Type::Broken:
-            showAllianceToast(Loc::fmt(LocKey::Alliance::EventBroken, {{"name", event.otherName}}));
+            showToast(Loc::fmt(LocKey::Alliance::EventBroken, {{"name", event.otherName}}));
+            break;
+    }
+}
+
+void MainGameState::onRecommendationEvent(const RecommendationEvent& event)
+{
+    switch (event.type) {
+        case RecommendationEvent::Type::Accepted:
+            showToast(Loc::fmt(LocKey::Recommendation::Accepted,
+                               {{"bot", event.botName}, {"target", event.targetName}}));
+            break;
+        case RecommendationEvent::Type::Rejected:
+            showToast(Loc::fmt(LocKey::Recommendation::Rejected, {{"bot", event.botName}}));
+            break;
+        case RecommendationEvent::Type::Invalid:
+            showToast(Loc::fmt(LocKey::Recommendation::Invalid, {{"target", event.targetName}}));
             break;
     }
 }
@@ -841,6 +974,7 @@ void MainGameState::render()
         renderKeyHints();
     }
     ui_render_system::drawScreen(ui, game_ui::Toast, ui_theme, ui_layout.scale);
+    renderRecommendationPrompt();
 
     hud.drawEndScreen(game, game_over_timer, screenWidth, screenHeight);
 
