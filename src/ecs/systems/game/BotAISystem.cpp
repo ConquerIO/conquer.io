@@ -225,9 +225,10 @@ std::size_t boatTroops(const entt::registry& registry, entt::entity bot)
     const std::size_t available = registry.get<Troops>(bot).value;
     if (available < 2) return 0;
 
-    std::size_t troops = static_cast<std::size_t>(
-        static_cast<float>(available) * registry.get<BotBrain>(bot).attack_ratio);
+    const float ratio = std::min(registry.get<BotBrain>(bot).attack_ratio,combat::maxAttackRatio(registry));
+    std::size_t troops = static_cast<std::size_t>(static_cast<float>(available) * ratio);
     troops = std::max<std::size_t>(1, troops);
+    
     if (troops >= available) troops = available - 1;
     return troops;
 }
