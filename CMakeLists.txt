@@ -32,3 +32,79 @@ set_target_properties(game PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${PROJECT_SOURCE_DIR}"
     RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${PROJECT_SOURCE_DIR}"
 )
+
+
+if(WIN32 AND MSVC)
+    include(InstallRequiredSystemLibraries)
+endif()
+
+if(WIN32)
+    install(TARGETS game
+        RUNTIME DESTINATION .
+    )
+
+    install(DIRECTORY assets maps
+        DESTINATION .
+    )
+
+    install(FILES LICENSE README.md
+        DESTINATION .
+    )
+
+    if(MSVC AND CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+            DESTINATION .
+        )
+    endif()
+else()
+    install(PROGRAMS "$<TARGET_FILE:game>"
+        DESTINATION games
+        RENAME conquer.io
+    )
+
+    install(DIRECTORY assets maps
+        DESTINATION share/conquer.io
+    )
+
+    install(FILES LICENSE README.md
+        DESTINATION share/doc/conquer.io
+    )
+endif()
+
+set(CPACK_PACKAGE_NAME "conquer.io")
+set(CPACK_PACKAGE_VENDOR "WarGames")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Conquer.io RTS")
+set(CPACK_PACKAGE_CONTACT "israelizqdo <israelizqdo@users.noreply.github.com>")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/dist")
+
+if(WIN32)
+    find_program(MAKENSIS_EXECUTABLE makensis)
+
+    if(MAKENSIS_EXECUTABLE)
+        set(CPACK_GENERATOR "NSIS;ZIP")
+    else()
+        set(CPACK_GENERATOR "ZIP")
+    endif()
+
+    set(CPACK_PACKAGE_FILE_NAME "conquer.io-${PROJECT_VERSION}-win64")
+    set(CPACK_NSIS_PACKAGE_NAME "Conquer.io")
+    set(CPACK_NSIS_DISPLAY_NAME "Conquer.io")
+    set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Conquer.io")
+    set(CPACK_PACKAGE_EXECUTABLES "game;Conquer.io")
+
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(CPACK_GENERATOR "DEB")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "israelizqdo <israelizqdo@users.noreply.github.com>")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "games")
+    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/ConquerIO/conquer.io")
+    set(CPACK_DEBIAN_PACKAGE_VERSION "${PROJECT_VERSION}-1")
+    set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libgcc-s1, libstdc++6, libx11-6, libgl1, libasound2 | libasound2t64")
+endif()
+
+include(CPack)
