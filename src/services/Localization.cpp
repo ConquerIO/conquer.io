@@ -1,5 +1,6 @@
 #include "services/Localization.hpp"
 #include "services/Logger.hpp"
+#include <raylib.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -61,6 +62,15 @@ std::string resolveAssetPath(const std::string& relative)
     if (std::filesystem::exists(relative)) {
         return relative;
     }
+
+    const std::filesystem::path appDir = GetApplicationDirectory();
+    if (!appDir.empty()) {
+        const std::filesystem::path appPath = appDir / relative;
+        if (std::filesystem::exists(appPath)) {
+            return appPath.string();
+        }
+    }
+
     const std::string installed = "/usr/share/conquer.io/" + relative;
     if (std::filesystem::exists(installed)) {
         return installed;

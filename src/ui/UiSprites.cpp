@@ -12,6 +12,14 @@ namespace
             return relativePath;
         }
 
+        const std::filesystem::path appDir = GetApplicationDirectory();
+        if (!appDir.empty()) {
+            const std::filesystem::path appPath = appDir / relativePath;
+            if (std::filesystem::exists(appPath)) {
+                return appPath.string();
+            }
+        }
+
         return "/usr/share/conquer.io/" + std::string(relativePath);
     }
 
