@@ -25,6 +25,31 @@ endif()
 add_subdirectory(vendor)
 add_subdirectory(src)
 
+find_package(Intl)
+if(Intl_FOUND)
+    target_link_libraries(conquer_core PUBLIC Intl::Intl)
+endif()
+
+find_program(MSGFMT_EXECUTABLE msgfmt REQUIRED)
+file(GLOB PO_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/po/*.po")
+set(MO_FILES)
+foreach(PO_FILE ${PO_FILES})
+    get_filename_component(LANG_CODE "${PO_FILE}" NAME_WE)
+    set(MO_DIR "${CMAKE_SOURCE_DIR}/assets/lang/${LANG_CODE}/LC_MESSAGES")
+    set(MO_FILE "${MO_DIR}/conquer.io.mo")
+    add_custom_command(
+        OUTPUT "${MO_FILE}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${MO_DIR}"
+        COMMAND "${MSGFMT_EXECUTABLE}" --check -o "${MO_FILE}" "${PO_FILE}"
+        DEPENDS "${PO_FILE}"
+        COMMENT "Generando catálogo ${LANG_CODE}.mo"
+        VERBATIM
+    )
+    list(APPEND MO_FILES "${MO_FILE}")
+endforeach()
+add_custom_target(translations ALL DEPENDS ${MO_FILES})
+add_dependencies(game translations)
+
 set_target_properties(game PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}"

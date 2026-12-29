@@ -74,3 +74,6 @@ debian/conquer.io/
 
 # Distribuciones generadas
 dist/
+
+# Catálogos gettext .mo
+assets/lang/*/LC_MESSAGES/*.mo

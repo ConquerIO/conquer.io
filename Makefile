@@ -61,6 +61,9 @@ DEPS  := $(OBJS:.o=.d)
 INCS    := -I $(SRC_DIR) $(addprefix -isystem ,$(patsubst %/,%,$(wildcard vendor/*/)))
 LDFLAGS := $(addprefix -L ,$(LIBDIRS))
 
+PO_FILES := $(wildcard po/*.po)
+MO_FILES := $(patsubst po/%.po,assets/lang/%/LC_MESSAGES/conquer.io.mo,$(PO_FILES))
+
 # ---- Reglas -----------------------------------------------------------------
 .PHONY: check-emsdk web web-serve web-chrome all clean install run dist clean-ccache-stats clean-ccache ccache-stats
 .DEFAULT_GOAL := all
@@ -76,7 +79,7 @@ dist:
 	@ls -lh $(DIST_DIR)/*.deb
 
 
-all: $(TARGET)
+all: $(TARGET) $(MO_FILES)
 
 $(TARGET): $(OBJS)
 	@echo "[link] $@ ($(ARCH))"
@@ -86,6 +89,11 @@ $(BUILD_DIR)/%.o: %.cpp
 	@echo "[cxx]  $<"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(DEFS) $(INCS) -MMD -MP -c $< -o $@
+
+assets/lang/%/LC_MESSAGES/conquer.io.mo: po/%.po
+	@echo "[i18n] $<"
+	@mkdir -p $(dir $@)
+	@msgfmt --check -o $@ $<
 
 
 # ---- Web (Emscripten) -------------------------------------------------------
@@ -110,7 +118,7 @@ WEB_LDFLAGS  := vendor/lib/web/libraylib.a -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 
                 --preload-file maps@/maps \
                 --shell-file web/shell.html
 
-web: $(WEB_DIR)/index.html
+web: $(MO_FILES) $(WEB_DIR)/index.html
 
 # Comprueba que Emscripten está disponible antes de compilar la versión web
 check-emsdk:
@@ -165,7 +173,7 @@ install: all
 	@echo "[install] Instalación completada"
 
 clean:
-	rm -rf build build-web $(TARGET)
+	rm -rf build build-web $(TARGET) assets/lang/*/LC_MESSAGES
 
 # (-z) Borra las estadísticas de ccache; la caché se conserva
 clean-ccache-stats:
