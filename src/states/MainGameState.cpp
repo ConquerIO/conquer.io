@@ -134,18 +134,32 @@ void MainGameState::renderRecommendationPrompt()
     const Font& font = regular ? *regular : GetFontDefault();
 
     const std::string text = Loc::tr(LocKey::Recommendation::SelectPrompt);
+    const std::string cancelHint = Loc::tr(LocKey::Recommendation::CancelHint);
     const float scale = ui_layout.scale;
     const float size = 22.0f * scale;
+    const float hintSize = 16.0f * scale;
+    const float gap = 4.0f * scale;
     const Vector2 measure = MeasureTextEx(font, text.c_str(), size, 1.0f);
+    const Vector2 hintMeasure = MeasureTextEx(font, cancelHint.c_str(), hintSize, 1.0f);
+    const float contentWidth = std::max(measure.x, hintMeasure.x);
+    const float contentHeight = measure.y + gap + hintMeasure.y;
     const float paddingX = 20.0f * scale;
     const float paddingY = 10.0f * scale;
-    const float x = (static_cast<float>(GetScreenWidth()) - measure.x) * 0.5f;
-    const float y = 128.0f * scale;
+    const Rectangle panel{
+        (static_cast<float>(GetScreenWidth()) - contentWidth) * 0.5f - paddingX,
+        128.0f * scale - paddingY,
+        contentWidth + paddingX * 2.0f,
+        contentHeight + paddingY * 2.0f
+    };
 
-    const Rectangle panel{x - paddingX, y - paddingY, measure.x + paddingX * 2.0f, measure.y + paddingY * 2.0f};
     DrawRectangleRounded(panel, 0.25f, 8, Fade(Color{24, 29, 36, 255}, 0.90f));
     DrawRectangleRoundedLines(panel, 0.25f, 8, Color{110, 140, 165, 255});
-    DrawTextEx(font, text.c_str(), Vector2{x, y}, size, 1.0f, RAYWHITE);
+    const float textX = panel.x + (panel.width - measure.x) * 0.5f;
+    const float textY = panel.y + paddingY;
+    DrawTextEx(font, text.c_str(), Vector2{textX, textY}, size, 1.0f, RAYWHITE);
+    const float hintX = panel.x + (panel.width - hintMeasure.x) * 0.5f;
+    const float hintY = textY + measure.y + gap;
+    DrawTextEx(font, cancelHint.c_str(), Vector2{hintX, hintY}, hintSize, 1.0f, Color{185, 200, 212, 255});
 }
 
 void MainGameState::handlePauseInput()

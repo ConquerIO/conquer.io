@@ -99,6 +99,7 @@ inline constexpr const char* Land = "context.land";
 
 namespace Recommendation {
 inline constexpr const char* SelectPrompt = "recommendation.select_prompt";
+inline constexpr const char* CancelHint = "recommendation.cancel_hint";
 inline constexpr const char* Sent = "recommendation.sent";
 inline constexpr const char* Accepted = "recommendation.accepted";
 inline constexpr const char* Rejected = "recommendation.rejected";

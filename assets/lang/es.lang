@@ -71,6 +71,7 @@ alliance.event.rejected={name} ha rechazado la alianza
 alliance.event.broken=Alianza rota con {name}
 
 recommendation.select_prompt=Selecciona a un enemigo en el mapa
+recommendation.cancel_hint=ESC o clic derecho para cancelar
 recommendation.sent=Recomendación enviada a {bot}: atacar a {target}
 recommendation.accepted={bot} aceptó tu recomendación y atacará a {target}
 recommendation.rejected={bot} rechazó tu recomendación

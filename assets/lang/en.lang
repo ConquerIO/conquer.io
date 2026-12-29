@@ -69,6 +69,7 @@ alliance.event.rejected={name} rejected the alliance
 alliance.event.broken=Alliance broken with {name}
 
 recommendation.select_prompt=Select an enemy on the map
+recommendation.cancel_hint=ESC or right click to cancel
 recommendation.sent=Recommendation sent to {bot}: attack {target}
 recommendation.accepted={bot} accepted your recommendation and will attack {target}
 recommendation.rejected={bot} rejected your recommendation
