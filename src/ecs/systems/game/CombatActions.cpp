@@ -2,6 +2,7 @@
 #include "ecs/components/game/Nation.hpp"
 #include "ecs/queries/NationQueries.hpp"
 #include "ecs/resources/AllianceManager.hpp"
+#include "ecs/resources/MatchState.hpp"
 #include <algorithm>
 
 namespace combat {

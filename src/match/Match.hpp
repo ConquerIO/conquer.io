@@ -80,7 +80,6 @@ public:
     entt::registry& registry() { return reg; }
     const entt::registry& registry() const { return reg; }
 
-    float getTime() const;
     float maxAttackRatio() const;
 
 private:
