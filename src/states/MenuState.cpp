@@ -66,6 +66,15 @@ std::string MenuState::assetPath(const std::string& relativePath) const{
     if (std::filesystem::exists(relativePath)) {
         return relativePath;
     }
+
+    const std::filesystem::path appDir = GetApplicationDirectory();
+    if (!appDir.empty()) {
+        const std::filesystem::path appPath = appDir / relativePath;
+        if (std::filesystem::exists(appPath)) {
+            return appPath.string();
+        }
+    }
+
     std::string installedPath = "/usr/share/conquer.io/" + relativePath;
 
     if (std::filesystem::exists(installedPath)) {
