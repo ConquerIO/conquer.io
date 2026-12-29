@@ -14,6 +14,14 @@
 #include <unordered_set>
 #include <vector>
 
+#if defined(LC_MESSAGES)
+#define CONQUER_LC_MESSAGES LC_MESSAGES
+#define CONQUER_LOCALE_ENV "LC_MESSAGES"
+#else
+#define CONQUER_LC_MESSAGES LC_ALL
+#define CONQUER_LOCALE_ENV "LC_ALL"
+#endif
+
 namespace {
 
 constexpr const char* DEFAULT_LANGUAGE = "es";
@@ -103,16 +111,21 @@ bool catalogExists(const std::string& code){
 
 void initGettext(){
     setlocale(LC_ALL, "");
-    const char* current_locale = std::setlocale(LC_MESSAGES, nullptr);
+    const char* current_locale = std::setlocale(CONQUER_LC_MESSAGES, nullptr);
     if (isCLocale(current_locale)) {
+        
+#ifdef _WIN32
+        const char* candidates[] = {"en-US", "es-ES", "en_US", "es_ES"};
+#else
         const char* candidates[] = {
             "en_US.UTF-8", "en_US.utf8",
             "es_ES.UTF-8", "es_ES.utf8",
             "en_GB.UTF-8", "en_GB.utf8",
         };
+#endif
         for (const char* candidate : candidates) {
-            if (std::setlocale(LC_MESSAGES, candidate) != nullptr) {
-                setEnvVar("LC_MESSAGES", candidate);
+            if (std::setlocale(CONQUER_LC_MESSAGES, candidate) != nullptr) {
+                setEnvVar(CONQUER_LOCALE_ENV, candidate);
                 break;
             }
         }
@@ -131,7 +144,7 @@ void initGettext(){
 void applyLanguageEnvironment(){
     const std::string languages = current_language == default_language ? current_language : current_language + ":" + default_language;
     setEnvVar("LANGUAGE", languages);
-    std::setlocale(LC_MESSAGES, "");
+    std::setlocale(CONQUER_LC_MESSAGES, "");
 }
 
 void decodeUtf8(std::string_view text, std::set<int>& out)

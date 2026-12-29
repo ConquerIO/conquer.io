@@ -25,12 +25,11 @@ endif()
 add_subdirectory(vendor)
 add_subdirectory(src)
 
-find_package(Intl)
-if(Intl_FOUND)
-    target_link_libraries(conquer_core PUBLIC Intl::Intl)
-endif()
+find_package(Intl REQUIRED)
+target_link_libraries(conquer_core PUBLIC Intl::Intl)
 
 find_program(MSGFMT_EXECUTABLE msgfmt REQUIRED)
+
 file(GLOB PO_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/po/*.po")
 set(MO_FILES)
 foreach(PO_FILE ${PO_FILES})
@@ -71,6 +70,18 @@ if(WIN32)
     install(DIRECTORY assets maps
         DESTINATION .
     )
+
+    if(Intl_LIBRARY)
+        get_filename_component(_intl_lib_dir "${Intl_LIBRARY}" DIRECTORY)
+        get_filename_component(_intl_root_dir "${_intl_lib_dir}" DIRECTORY)
+        file(GLOB _intl_runtime_dlls
+            "${_intl_root_dir}/bin/*intl*.dll"
+            "${_intl_root_dir}/bin/*iconv*.dll"
+        )
+        if(_intl_runtime_dlls)
+            install(FILES ${_intl_runtime_dlls} DESTINATION .)
+        endif()
+    endif()
 
     install(FILES LICENSE README.md
         DESTINATION .
