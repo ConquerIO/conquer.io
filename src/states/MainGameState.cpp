@@ -148,6 +148,11 @@ void MainGameState::handlePauseInput()
 
 void MainGameState::handleInput()
 {
+    const int maxAttackPercent =static_cast<int>(game.maxAttackRatio() * 100.0f + 0.5f);
+    if (attack_percent > maxAttackPercent) {
+        attack_percent = maxAttackPercent;
+    }
+
     if (IsKeyPressed(KEY_F1)) {
         debug_overlay.toggle();
     }
@@ -278,7 +283,12 @@ void MainGameState::handleInput()
     {
         float ratio = (mousePosition.x - slider.x) / slider.width;
         if (ratio < 0.0f) ratio = 0.0f;
-        if (ratio > 1.0f) ratio = 1.0f;
+
+        const float maxRatio = game.maxAttackRatio();
+        if (ratio > maxRatio) {
+            ratio = maxRatio;
+        }
+
         attack_percent = static_cast<int>(ratio * 100.0f + 0.5f);
         return;
     }
@@ -733,7 +743,7 @@ void MainGameState::executeContextAttack()
     }
 
     const TerritoryCell& cell = game.getMap().getCell(column, row);
-    const float ratio = static_cast<float>(attack_percent) / 100.0f;
+    const float ratio = std::min(static_cast<float>(attack_percent) / 100.0f, game.maxAttackRatio());
 
     //si ya hay un ataque en curso se cancela
     if (!game.attack(game.getPlayer()).target.isNone()){
@@ -758,6 +768,12 @@ void MainGameState::update(float deltaTime)
 
     // Los eventos de la partida llegan durante update() a onAllianceEvent/onMatchEnded.
     game.update(deltaTime);
+
+    const int maxAttackPercent =static_cast<int>(game.maxAttackRatio() * 100.0f + 0.5f);
+    if (attack_percent > maxAttackPercent) {
+        attack_percent = maxAttackPercent;
+    }
+
     if (game.isOver()) game_over_timer += deltaTime;
 
     toast_system::update(ui, deltaTime);

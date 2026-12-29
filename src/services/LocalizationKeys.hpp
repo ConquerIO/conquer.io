@@ -112,6 +112,7 @@ inline constexpr const char* Survived = "hud.survived";
 inline constexpr const char* ReturnHint = "hud.return_hint";
 inline constexpr const char* Winner = "hud.winner";
 inline constexpr const char* KeyHints = "hud.key_hints";
+inline constexpr const char* AttackCap = "hud.attack_cap";
 }
 
 namespace Debug {

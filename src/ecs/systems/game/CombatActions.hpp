@@ -6,6 +6,8 @@
 // Acciones de combate compartidas por los sistemas y la interfaz.
 namespace combat {
 
+float maxAttackRatio(const entt::registry& registry);
+
 // Fija el objetivo y compromete `ratio` de las tropas (máx. 99 %) como combustible.
 void beginAttack(entt::registry& registry, entt::entity entity, const Target& target, float ratio);
 

@@ -91,6 +91,7 @@ hud.survived=Has sobrevivido {time}
 hud.return_hint=Pulsa cualquier tecla para volver al menú
 hud.winner=GANADOR: {name}
 hud.key_hints=P Pausa  -  Q Salir  -  Rueda Zoom  -  F1 Debug  -  F2 Silencio
+hud.attack_cap=MÁX. 50% · {seconds} s
 
 debug.section.game=PARTIDA
 debug.entities=Entidades

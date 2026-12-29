@@ -18,6 +18,9 @@ constexpr float ATTACK_INTERVAL = 0.12f;
 // Duración de la fase de elección de base.
 constexpr float SPAWN_DURATION = 13.0f;
 
+constexpr float ATTACK_CAP_DURATION = 10.0f;
+constexpr float ATTACK_CAP_RATIO = 0.5f;
+
 struct MatchState {
     GamePhase phase = GamePhase::SPAWN;
     float spawn_timer = SPAWN_DURATION;

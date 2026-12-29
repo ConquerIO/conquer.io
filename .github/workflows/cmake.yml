@@ -74,25 +74,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Instalar MSYS2/MinGW
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            git
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-
       - name: Configurar
-        shell: msys2 {0}
-        run: cmake -S . -B build/win-mingw -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S . -B build/win-mingw
+          -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=gcc
+          -DCMAKE_CXX_COMPILER=g++
 
       - name: Compilar
-        shell: msys2 {0}
         run: cmake --build build/win-mingw
 
       - name: Verificar binario
-        shell: msys2 {0}
-        run: test -f game.exe
+        shell: pwsh
+        run: |
+          if (-not (Test-Path game.exe)) {
+            throw "No se genero game.exe"
+          }

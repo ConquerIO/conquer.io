@@ -628,6 +628,26 @@ void Hud::drawAttackSlider(const Match& game, Rectangle slider, int attackPercen
             static_cast<int>(slider.x + (slider.width - labelWidth) / 2.0f),
             static_cast<int>(slider.y + (slider.height - labelFontSize) / 2.0f),
             labelFontSize, labelColor);
+
+    if (game.maxAttackRatio() < 1.0f) {
+        const int seconds = static_cast<int>(std::ceil(std::max(0.0f, ATTACK_CAP_DURATION - game.getTime())));
+        const std::string text = Loc::fmt(LocKey::Hud::AttackCap,{{"seconds", std::to_string(seconds)}});
+
+        const int fontSize = 16;
+        const int textWidth = MeasureText(text.c_str(), fontSize);
+        const int padding = 10;
+
+        const Rectangle pill{
+            slider.x + (slider.width - textWidth) / 2.0f - padding,
+            slider.y - 32.0f,
+            static_cast<float>(textWidth + padding * 2),
+            24.0f
+        };
+
+        DrawRectangleRounded(pill, 0.5f, 8, Color{24, 29, 36, 220});
+        DrawRectangleRoundedLines(pill, 0.5f, 8, Color{70, 90, 105, 255});
+        DrawText(text.c_str(),static_cast<int>(pill.x + padding),static_cast<int>(pill.y + (pill.height - fontSize) / 2.0f),fontSize, RAYWHITE);
+    }
 }
 
 void Hud::drawEndScreen(const Match& game, float gameOverTimer, int screenWidth, int screenHeight) const
