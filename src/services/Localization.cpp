@@ -1,29 +1,29 @@
 #include "services/Localization.hpp"
 #include "services/Logger.hpp"
 #include <raylib.h>
+#include <libintl.h>
 #include <algorithm>
+#include <clocale>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <set>
 #include <string>
-#include <unordered_map>
+#include <system_error>
 #include <unordered_set>
+#include <vector>
 
 namespace {
-
-struct Catalog {
-    std::string code;
-    std::string name;
-    std::unordered_map<std::string, std::string> entries;
-};
 
 constexpr const char* DEFAULT_LANGUAGE = "es";
 constexpr const char* LANG_DIR = "assets/lang/";
 constexpr const char* INDEX_FILE = "assets/lang/index.txt";
+constexpr const char* GETTEXT_DOMAIN = "conquer.io";
 
 std::string default_language = DEFAULT_LANGUAGE;
 std::string current_language;
-std::vector<Catalog> catalogs;
+std::string locale_root;
 std::vector<Loc::Language> loaded_languages;
 std::unordered_set<std::string> warned_missing;
 
@@ -34,27 +34,6 @@ std::string trim(std::string_view text)
     while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r')) ++begin;
     while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) --end;
     return std::string(text.substr(begin, end - begin));
-}
-
-std::string unescape(std::string_view text)
-{
-    std::string out;
-    out.reserve(text.size());
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '\\' && i + 1 < text.size()) {
-            const char next = text[++i];
-            if (next == 'n') out.push_back('\n');
-            else if (next == 't') out.push_back('\t');
-            else if (next == '\\') out.push_back('\\');
-            else {
-                out.push_back('\\');
-                out.push_back(next);
-            }
-        } else {
-            out.push_back(text[i]);
-        }
-    }
-    return out;
 }
 
 std::string resolveAssetPath(const std::string& relative)
@@ -91,50 +70,68 @@ bool readLines(const std::string& path, std::vector<std::string>& lines)
     return true;
 }
 
-bool loadLanguageFile(const std::string& code, std::unordered_map<std::string, std::string>& entries)
+void setEnvVar(const char* name, const std::string& value)
 {
-    const std::string path = resolveAssetPath(std::string(LANG_DIR) + code + ".lang");
-    std::vector<std::string> lines;
-    if (!readLines(path, lines)) {
-        Logger::error(("Localización: no se pudo abrir " + path).c_str());
-        return false;
-    }
-
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const std::string line = trim(lines[i]);
-        if (line.empty() || line[0] == '#') continue;
-
-        const std::size_t eq = line.find('=');
-        if (eq == std::string::npos) {
-            Logger::warn(("Localización: línea sin '=' en " + path + ":" + std::to_string(i + 1)).c_str());
-            continue;
-        }
-
-        const std::string key = trim(std::string_view(line).substr(0, eq));
-        const std::string value = unescape(trim(std::string_view(line).substr(eq + 1)));
-        if (key.empty()) {
-            Logger::warn(("Localización: clave vacía en " + path + ":" + std::to_string(i + 1)).c_str());
-            continue;
-        }
-        if (entries.find(key) != entries.end()) {
-            Logger::warn(("Localización: clave duplicada '" + key + "' en " + path).c_str());
-        }
-        entries[key] = value;
-    }
-    return true;
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1);
+#endif
 }
 
-const Catalog* findCatalog(std::string_view code)
+bool isCLocale(const char* value)
 {
-    for (const Catalog& catalog : catalogs) {
-        if (catalog.code == code) return &catalog;
+    if (value == nullptr) return true;
+    return std::strcmp(value, "C") == 0
+        || std::strcmp(value, "POSIX") == 0
+        || std::strncmp(value, "C.", 2) == 0;
+}
+
+const Loc::Language* findLanguage(std::string_view code)
+{
+    for (const Loc::Language& language : loaded_languages) {
+        if (language.code == code) return &language;
     }
     return nullptr;
 }
 
-const Catalog* currentCatalog()
-{
-    return findCatalog(current_language);
+bool catalogExists(const std::string& code){
+    std::error_code ec;
+    const std::filesystem::path path = std::filesystem::path(locale_root) / code / "LC_MESSAGES" / (std::string(GETTEXT_DOMAIN) + ".mo");
+    return std::filesystem::exists(path, ec);
+}
+
+void initGettext(){
+    setlocale(LC_ALL, "");
+    const char* current_locale = std::setlocale(LC_MESSAGES, nullptr);
+    if (isCLocale(current_locale)) {
+        const char* candidates[] = {
+            "en_US.UTF-8", "en_US.utf8",
+            "es_ES.UTF-8", "es_ES.utf8",
+            "en_GB.UTF-8", "en_GB.utf8",
+        };
+        for (const char* candidate : candidates) {
+            if (std::setlocale(LC_MESSAGES, candidate) != nullptr) {
+                setEnvVar("LC_MESSAGES", candidate);
+                break;
+            }
+        }
+    }
+
+    const std::string resolved = resolveAssetPath(LANG_DIR);
+    std::error_code ec;
+    const std::filesystem::path absolute = std::filesystem::absolute(resolved, ec);
+    locale_root = (ec ? std::filesystem::path(resolved) : absolute).lexically_normal().string();
+
+    bindtextdomain(GETTEXT_DOMAIN, locale_root.c_str());
+    bind_textdomain_codeset(GETTEXT_DOMAIN, "UTF-8");
+    textdomain(GETTEXT_DOMAIN);
+}
+
+void applyLanguageEnvironment(){
+    const std::string languages = current_language == default_language ? current_language : current_language + ":" + default_language;
+    setEnvVar("LANGUAGE", languages);
+    std::setlocale(LC_MESSAGES, "");
 }
 
 void decodeUtf8(std::string_view text, std::set<int>& out)
@@ -175,6 +172,39 @@ void decodeUtf8(std::string_view text, std::set<int>& out)
     }
 }
 
+void collectPoCodepoints(std::set<int>& out){
+    const std::string poDir = resolveAssetPath("po/");
+    std::error_code ec;
+    if (!std::filesystem::is_directory(poDir, ec)){
+        return;
+    }
+
+    bool found = false;
+    for (const auto& entry : std::filesystem::directory_iterator(poDir, ec)) {
+        if (ec) {
+            break;
+        }
+        if (!entry.is_regular_file() || entry.path().extension() != ".po"){
+            continue;
+        }
+        found = true;
+        std::vector<std::string> lines;
+        if (readLines(entry.path().string(), lines)) {
+            for (const std::string& line : lines) {
+                decodeUtf8(line, out);
+            }
+        }
+    }
+
+    if (!found) {
+        for (int cp = 0xA0; cp <= 0xFF; ++cp) {
+            out.insert(cp);
+        }
+        out.insert(0x152);
+        out.insert(0x153);
+    }
+}
+
 }
 
 namespace Loc {
@@ -183,7 +213,7 @@ void clear()
 {
     default_language = DEFAULT_LANGUAGE;
     current_language.clear();
-    catalogs.clear();
+    locale_root.clear();
     loaded_languages.clear();
     warned_missing.clear();
 }
@@ -192,6 +222,7 @@ void init(const std::string& language)
 {
     clear();
     default_language = DEFAULT_LANGUAGE;
+    initGettext();
 
     std::vector<Language> index;
     const std::string indexPath = resolveAssetPath(INDEX_FILE);
@@ -215,21 +246,24 @@ void init(const std::string& language)
     }
 
     for (const Language& info : index) {
-        Catalog catalog;
-        catalog.code = info.code;
-        catalog.name = info.name;
-        if (loadLanguageFile(info.code, catalog.entries)) {
+        if (catalogExists(info.code)) {
             loaded_languages.push_back(info);
-            catalogs.push_back(std::move(catalog));
+        } 
+        else {
+            Logger::error(("Localización: no se encontró catálogo para '" + info.code + "'").c_str());
         }
     }
 
-    if (!findCatalog(language)) {
-        if (!findCatalog(default_language)) {
+    if (!findLanguage(language)) {
+        if (!findLanguage(default_language)) {
             Logger::error("Localización: falta el catálogo del idioma por defecto");
         }
-        if (!catalogs.empty()) current_language = catalogs.front().code;
-        else current_language = default_language;
+        if (!loaded_languages.empty()) {
+            current_language = loaded_languages.front().code;
+        }
+        else {
+            current_language = default_language;
+        }
         if (!language.empty() && language != current_language) {
             Logger::warn(("Localización: idioma no disponible '" + language + "'; se usa '" + current_language + "'").c_str());
         }
@@ -237,16 +271,18 @@ void init(const std::string& language)
         current_language = language;
     }
 
-    Logger::info(("Localización inicializada: " + std::to_string(catalogs.size()) + " idioma(s), actual '" + current_language + "'").c_str());
+    applyLanguageEnvironment();
+    Logger::info(("Localización inicializada: " + std::to_string(loaded_languages.size()) + " idioma(s), actual '" + current_language + "'").c_str());
 }
 
 bool setLanguage(std::string_view code)
 {
-    if (!findCatalog(code)) {
+    if (!findLanguage(code)) {
         Logger::warn(("Localización: idioma no disponible '" + std::string(code) + "'").c_str());
         return false;
     }
     current_language = std::string(code);
+    applyLanguageEnvironment();
     return true;
 }
 
@@ -267,23 +303,16 @@ const std::vector<Language>& languages()
 
 std::string tr(std::string_view key)
 {
-    const Catalog* current = currentCatalog();
-    if (current != nullptr) {
-        const auto it = current->entries.find(std::string(key));
-        if (it != current->entries.end()) return it->second;
+    const std::string msgid(key);
+    const char* translated = gettext(msgid.c_str());
+    std::string result = translated != nullptr ? translated : msgid;
+    if (result == msgid) {
+        const std::string missing = msgid;
+        if (warned_missing.insert(missing).second) {
+            Logger::warn(("Localización: falta la clave '" + missing + "'").c_str());
+        }
     }
-
-    const Catalog* fallback = findCatalog(default_language);
-    if (fallback != nullptr) {
-        const auto it = fallback->entries.find(std::string(key));
-        if (it != fallback->entries.end()) return it->second;
-    }
-
-    const std::string missing(key);
-    if (warned_missing.insert(missing).second) {
-        Logger::warn(("Localización: falta la clave '" + missing + "'").c_str());
-    }
-    return missing;
+    return result;
 }
 
 std::string fmt(std::string_view key, std::initializer_list<Arg> args)
@@ -303,13 +332,10 @@ std::string fmt(std::string_view key, std::initializer_list<Arg> args)
 std::vector<int> codepoints()
 {
     std::set<int> unique;
-    for (const Catalog& catalog : catalogs) {
-        decodeUtf8(catalog.name, unique);
-        for (const auto& [key, value] : catalog.entries) {
-            decodeUtf8(key, unique);
-            decodeUtf8(value, unique);
-        }
+    for (const Language& language : loaded_languages) {
+        decodeUtf8(language.name, unique);
     }
+    collectPoCodepoints(unique);
     return std::vector<int>(unique.begin(), unique.end());
 }
 
