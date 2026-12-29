@@ -71,8 +71,13 @@ if(WIN32)
         DESTINATION .
     )
 
-    if(Intl_LIBRARY)
-        get_filename_component(_intl_lib_dir "${Intl_LIBRARY}" DIRECTORY)
+    if(Intl_LIBRARY_RELEASE)
+        set(_intl_library "${Intl_LIBRARY_RELEASE}")
+    else()
+        set(_intl_library "${Intl_LIBRARY}")
+    endif()
+    if(_intl_library)
+        get_filename_component(_intl_lib_dir "${_intl_library}" DIRECTORY)
         get_filename_component(_intl_root_dir "${_intl_lib_dir}" DIRECTORY)
         file(GLOB _intl_runtime_dlls
             "${_intl_root_dir}/bin/*intl*.dll"
