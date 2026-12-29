@@ -113,7 +113,7 @@ void initGettext(){
     setlocale(LC_ALL, "");
     const char* current_locale = std::setlocale(CONQUER_LC_MESSAGES, nullptr);
     if (isCLocale(current_locale)) {
-        
+
 #ifdef _WIN32
         const char* candidates[] = {"en-US", "es-ES", "en_US", "es_ES"};
 #else
@@ -188,23 +188,22 @@ void decodeUtf8(std::string_view text, std::set<int>& out)
 void collectPoCodepoints(std::set<int>& out){
     const std::string poDir = resolveAssetPath("po/");
     std::error_code ec;
-    if (!std::filesystem::is_directory(poDir, ec)){
-        return;
-    }
-
     bool found = false;
-    for (const auto& entry : std::filesystem::directory_iterator(poDir, ec)) {
-        if (ec) {
-            break;
-        }
-        if (!entry.is_regular_file() || entry.path().extension() != ".po"){
-            continue;
-        }
-        found = true;
-        std::vector<std::string> lines;
-        if (readLines(entry.path().string(), lines)) {
-            for (const std::string& line : lines) {
-                decodeUtf8(line, out);
+
+    if (std::filesystem::is_directory(poDir, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(poDir, ec)) {
+            if (ec) {
+                break;
+            }
+            if (!entry.is_regular_file() || entry.path().extension() != ".po"){
+                continue;
+            }
+            found = true;
+            std::vector<std::string> lines;
+            if (readLines(entry.path().string(), lines)) {
+                for (const std::string& line : lines) {
+                    decodeUtf8(line, out);
+                }
             }
         }
     }
