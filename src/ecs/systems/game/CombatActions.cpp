@@ -6,6 +6,11 @@
 
 namespace combat {
 
+float maxAttackRatio(const entt::registry& registry){
+    const MatchState& state = registry.ctx().get<MatchState>();
+    return state.time < ATTACK_CAP_DURATION ? ATTACK_CAP_RATIO : 1.0f;
+}
+
 void beginAttack(entt::registry& registry, entt::entity entity, const Target& target, float ratio)
 {
     Attack& attack = registry.get<Attack>(entity);
@@ -14,6 +19,7 @@ void beginAttack(entt::registry& registry, entt::entity entity, const Target& ta
     attack.target = target;
 
     if (ratio < 0.0f) ratio = 0.0f;
+    ratio = std::min(ratio, maxAttackRatio(registry));
     if (ratio > 0.99f) ratio = 0.99f;
 
     // Tropas totales en el momento de lanzar el ataque (antes de comprometer).
