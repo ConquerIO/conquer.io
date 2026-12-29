@@ -167,6 +167,9 @@ void Match::takeChangedCells(std::vector<std::size_t>& out)
 entt::entity Match::getPlayer() const { return reg.ctx().get<MatchState>().player; }
 const Map& Match::getMap() const { return reg.ctx().get<Map>(); }
 float Match::getTime() const { return reg.ctx().get<MatchState>().time; }
+float Match::maxAttackRatio() const{
+    return combat::maxAttackRatio(reg);
+}
 bool Match::isOver() const { return reg.ctx().get<MatchState>().game_over; }
 entt::entity Match::getWinner() const { return reg.ctx().get<MatchState>().winner; }
 GamePhase Match::getPhase() const { return reg.ctx().get<MatchState>().phase; }
