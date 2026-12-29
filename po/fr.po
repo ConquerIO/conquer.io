@@ -1,5 +1,4 @@
 # Français localization for conquer.io.
-# Generated from assets/lang/fr.lang.
 msgid ""
 msgstr ""
 "Project-Id-Version: conquer.io 1.0.1\n"
