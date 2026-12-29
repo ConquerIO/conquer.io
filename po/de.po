@@ -1,0 +1,515 @@
+# Deutsch localization for conquer.io.
+# Generated from assets/lang/de.lang.
+msgid ""
+msgstr ""
+"Project-Id-Version: conquer.io 1.0.1\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-29 20:00+0000\n"
+"PO-Revision-Date: 2026-12-29 20:00+0000\n"
+"Last-Translator: Conquer.io Team\n"
+"Language-Team: Deutsch\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "common.back"
+msgstr "ZURÜCK"
+
+msgid "common.cancel"
+msgstr "Abbrechen"
+
+msgid "key.mouse_wheel"
+msgstr "Mausrad"
+
+msgid "menu.name_placeholder"
+msgstr "Name eingeben"
+
+msgid "menu.color_hint"
+msgstr "↑/↓ Farbe ändern"
+
+msgid "menu.create"
+msgstr "SPIEL ERSTELLEN"
+
+msgid "menu.settings"
+msgstr "EINSTELLUNGEN"
+
+msgid "menu.exit"
+msgstr "BEENDEN"
+
+msgid "menu.credits"
+msgstr "Entwickelt von WarGames ©"
+
+msgid "customize.title"
+msgstr "SPIEL ANPASSEN"
+
+msgid "customize.map"
+msgstr "Karte"
+
+msgid "customize.map_procedural"
+msgstr "Prozedural"
+
+msgid "customize.map_file"
+msgstr "Aus Datei"
+
+msgid "customize.no_maps"
+msgstr "Keine Karten in maps/ gefunden"
+
+msgid "customize.available_files"
+msgstr "Verfügbare Dateien:"
+
+msgid "customize.difficulty"
+msgstr "Schwierigkeit"
+
+msgid "customize.difficulty.very_easy"
+msgstr "Sehr leicht"
+
+msgid "customize.difficulty.easy"
+msgstr "Leicht"
+
+msgid "customize.difficulty.medium"
+msgstr "Mittel"
+
+msgid "customize.difficulty.hard"
+msgstr "Schwer"
+
+msgid "customize.difficulty.extreme"
+msgstr "Extrem"
+
+msgid "customize.troops"
+msgstr "Truppen"
+
+msgid "customize.player_troops"
+msgstr "Spieler (100 - 2000):"
+
+msgid "customize.bot_troops"
+msgstr "Bots (50 - 1000):"
+
+msgid "customize.bot_count"
+msgstr "Bot-Anzahl (1 - 40):"
+
+msgid "customize.play"
+msgstr "SPIELEN"
+
+msgid "settings.title"
+msgstr "EINSTELLUNGEN"
+
+msgid "settings.screen"
+msgstr "BILDSCHIRM"
+
+msgid "settings.applying"
+msgstr "Änderung wird angewendet..."
+
+msgid "settings.display.windowed"
+msgstr "Fenster"
+
+msgid "settings.display.windowed_fullscreen"
+msgstr "Fenster im Vollbild"
+
+msgid "settings.display.fullscreen"
+msgstr "Vollbild"
+
+msgid "settings.audio"
+msgstr "AUDIO"
+
+msgid "settings.sound_volume"
+msgstr "Lautstärke"
+
+msgid "settings.language"
+msgstr "Sprache"
+
+msgid "pause.title"
+msgstr "PAUSE"
+
+msgid "pause.subtitle"
+msgstr "Das Spiel ist pausiert"
+
+msgid "pause.controls"
+msgstr "STEUERUNG"
+
+msgid "pause.control.pause"
+msgstr "Pausieren / fortsetzen"
+
+msgid "pause.control.quit"
+msgstr "Spiel beenden"
+
+msgid "pause.control.zoom"
+msgstr "Karten-Zoom"
+
+msgid "pause.control.cancel_attack"
+msgstr "Angriff abbrechen"
+
+msgid "pause.control.debug"
+msgstr "Debug-Panel"
+
+msgid "pause.control.mute"
+msgstr "Audio stummschalten"
+
+msgid "pause.resume"
+msgstr "Fortsetzen"
+
+msgid "pause.exit"
+msgstr "Spiel beenden"
+
+msgid "quit.title"
+msgstr "Spiel beenden?"
+
+msgid "quit.subtitle"
+msgstr "Der aktuelle Fortschritt geht verloren"
+
+msgid "quit.confirm"
+msgstr "Beenden"
+
+msgid "alliance.request"
+msgstr "möchte sich mit dir verbünden"
+
+msgid "alliance.accept"
+msgstr "Annehmen"
+
+msgid "alliance.reject"
+msgstr "Ablehnen"
+
+msgid "alliance.state.allied"
+msgstr "Bereits verbündet"
+
+msgid "alliance.state.pending"
+msgstr "Anfrage gesendet"
+
+msgid "alliance.state.cooldown"
+msgstr "Warte {seconds} s"
+
+msgid "alliance.pending_count"
+msgstr "Ausstehend: {count}"
+
+msgid "alliance.toast.sent"
+msgstr "Bündnisanfrage an {name} gesendet"
+
+msgid "alliance.toast.accepted"
+msgstr "Bündnis mit {name} angenommen"
+
+msgid "alliance.toast.rejected"
+msgstr "Bündnis mit {name} abgelehnt"
+
+msgid "alliance.event.accepted"
+msgstr "{name} hat das Bündnis angenommen"
+
+msgid "alliance.event.rejected"
+msgstr "{name} hat das Bündnis abgelehnt"
+
+msgid "alliance.event.broken"
+msgstr "Bündnis mit {name} gebrochen"
+
+msgid "recommendation.select_prompt"
+msgstr "Wähle einen Feind auf der Karte aus"
+
+msgid "recommendation.cancel_hint"
+msgstr "ESC oder Rechtsklick zum Abbrechen"
+
+msgid "recommendation.sent"
+msgstr "Empfehlung an {bot} gesendet: {target} angreifen"
+
+msgid "recommendation.accepted"
+msgstr "{bot} hat deine Empfehlung angenommen und greift {target} an"
+
+msgid "recommendation.rejected"
+msgstr "{bot} hat deine Empfehlung abgelehnt"
+
+msgid "recommendation.invalid"
+msgstr "Die Empfehlung gegen {target} ist nicht mehr gültig"
+
+msgid "context.attack"
+msgstr "Angreifen"
+
+msgid "context.boat"
+msgstr "Boot"
+
+msgid "context.objective"
+msgstr "Ziel"
+
+msgid "context.donate"
+msgstr "Spenden"
+
+msgid "context.alliance"
+msgstr "Bündnis"
+
+msgid "context.land"
+msgstr "Land"
+
+msgid "hud.leaderboard"
+msgstr "RANGLISTE"
+
+msgid "hud.points"
+msgstr "PUNKTE"
+
+msgid "hud.stats"
+msgstr "STATISTIKEN"
+
+msgid "hud.humans"
+msgstr "Menschen"
+
+msgid "hud.bots"
+msgstr "Bots"
+
+msgid "hud.territory"
+msgstr "Territorium"
+
+msgid "hud.interest"
+msgstr "Wachstum"
+
+msgid "hud.spawn.title"
+msgstr "WÄHLE DEINEN STARTPUNKT"
+
+msgid "hud.spawn.starts_in"
+msgstr "Das Spiel beginnt in: {seconds} s"
+
+msgid "hud.playing.title"
+msgstr "EROBERE DIE KARTE"
+
+msgid "hud.game_over"
+msgstr "GAME OVER"
+
+msgid "hud.survived"
+msgstr "Du hast {time} überlebt"
+
+msgid "hud.return_hint"
+msgstr "Drücke eine beliebige Taste, um zum Menü zurückzukehren"
+
+msgid "hud.winner"
+msgstr "SIEGER: {name}"
+
+msgid "hud.key_hints"
+msgstr "P Pause  -  Q Beenden  -  Mausrad Zoom  -  F1 Debug  -  F2 Stumm"
+
+msgid "hud.attack_cap"
+msgstr "MAX. 50% · {seconds} s"
+
+msgid "debug.section.game"
+msgstr "SPIEL"
+
+msgid "debug.entities"
+msgstr "Entitäten"
+
+msgid "debug.entities.value"
+msgstr "{total}  (1 Spieler + {bots} Bots)"
+
+msgid "debug.map"
+msgstr "Karte"
+
+msgid "debug.type"
+msgstr "Typ"
+
+msgid "debug.type.file"
+msgstr "Datei: {file}"
+
+msgid "debug.type.procedural"
+msgstr "Prozedural (generiert)"
+
+msgid "debug.cells"
+msgstr "Zellen"
+
+msgid "debug.cells.value"
+msgstr "{total}  (Land {land} · Wasser {water})"
+
+msgid "debug.neutrals"
+msgstr "Neutral"
+
+msgid "debug.neutrals.value"
+msgstr "{count} Zellen"
+
+msgid "debug.initial_troops"
+msgstr "Starttruppen"
+
+msgid "debug.initial_troops.value"
+msgstr "{player} Spieler / {bots} Bots"
+
+msgid "debug.interest"
+msgstr "Wachstum"
+
+msgid "debug.interest.value"
+msgstr "{rate} %/s  (Limit {limit})"
+
+msgid "debug.territory"
+msgstr "Territorium"
+
+msgid "debug.territory.value"
+msgstr "{percent} %  ({cells} / {land} Zellen)"
+
+msgid "debug.bot_difficulty"
+msgstr "Bot-Schwierigkeit"
+
+msgid "debug.section.player"
+msgstr "SPIELER"
+
+msgid "debug.name"
+msgstr "Name"
+
+msgid "debug.color"
+msgstr "Farbe"
+
+msgid "debug.troops"
+msgstr "Truppen"
+
+msgid "debug.troops.value"
+msgstr "{troops}  (Treibstoff {fuel})"
+
+msgid "debug.target"
+msgstr "Ziel"
+
+msgid "debug.cells_frontier"
+msgstr "Zellen / Grenze"
+
+msgid "debug.section.alliances"
+msgstr "BÜNDNISSE"
+
+msgid "debug.allies"
+msgstr "Verbündete"
+
+msgid "debug.requests_received"
+msgstr "Empfangene Anfragen"
+
+msgid "debug.requests_sent"
+msgstr "Gesendete Anfragen"
+
+msgid "debug.target_cooldown"
+msgstr "Ziel-Abklingzeit"
+
+msgid "debug.section.bots"
+msgstr "BOTS"
+
+msgid "debug.state"
+msgstr "Zustand"
+
+msgid "debug.no_bots"
+msgstr "keine am Leben"
+
+msgid "debug.bot_label"
+msgstr "Bot {index}"
+
+msgid "debug.bot_value"
+msgstr "{troops} T · {cells} Z"
+
+msgid "debug.more_bots"
+msgstr "... und {count} weitere Bots"
+
+msgid "debug.eliminated"
+msgstr "Eliminiert"
+
+msgid "debug.section.state"
+msgstr "ZUSTAND"
+
+msgid "debug.time"
+msgstr "Zeit"
+
+msgid "debug.seed"
+msgstr "Seed"
+
+msgid "debug.phase"
+msgstr "Phase"
+
+msgid "debug.phase.spawn"
+msgstr "SPAWN"
+
+msgid "debug.phase.playing"
+msgstr "PLAYING"
+
+msgid "debug.spawn_in"
+msgstr "Start in"
+
+msgid "debug.next_tick"
+msgstr "Nächster Tick"
+
+msgid "debug.result"
+msgstr "Ergebnis"
+
+msgid "debug.winner"
+msgstr "Sieger"
+
+msgid "debug.none"
+msgstr "keine"
+
+msgid "debug.land"
+msgstr "Land"
+
+msgid "debug.enemy"
+msgstr "Feind"
+
+msgid "debug.enemy_named"
+msgstr "Feind: {name}"
+
+msgid "debug.section.performance"
+msgstr "LEISTUNG"
+
+msgid "debug.window"
+msgstr "Fenster"
+
+msgid "debug.render"
+msgstr "Render"
+
+msgid "debug.dpi_hz"
+msgstr "DPI / Hz"
+
+msgid "debug.section.system"
+msgstr "SYSTEM"
+
+msgid "debug.cpu_process"
+msgstr "CPU Prozess"
+
+msgid "debug.cpu_system"
+msgstr "CPU System"
+
+msgid "debug.cores"
+msgstr "Kerne"
+
+msgid "debug.ram_process"
+msgstr "RAM Prozess"
+
+msgid "debug.ram_process.value"
+msgstr "{used} / {peak} Spitze"
+
+msgid "debug.ram_system"
+msgstr "RAM System"
+
+msgid "debug.ram_system.value"
+msgstr "{available} / {total} frei"
+
+msgid "debug.threads"
+msgstr "Threads"
+
+msgid "debug.page_faults"
+msgstr "Seitenfehler"
+
+msgid "debug.metrics"
+msgstr "Metriken"
+
+msgid "debug.metrics.unavailable"
+msgstr "nicht verfügbar (nur Linux)"
+
+msgid "debug.section.map_debug"
+msgstr "KARTE (DEBUG)"
+
+msgid "debug.memory_cells"
+msgstr "Zellenspeicher"
+
+msgid "debug.frontier_total"
+msgstr "Gesamtgrenze"
+
+msgid "debug.frontier_total.value"
+msgstr "{count} Zellen"
+
+msgid "debug.live_entities"
+msgstr "Lebende Entitäten"
+
+msgid "debug.section.environment"
+msgstr "UMGEBUNG"
+
+msgid "debug.compiler"
+msgstr "Compiler"
+
+msgid "debug.architecture"
+msgstr "Architektur"
+
+msgid "debug.arch_other"
+msgstr "andere"
+
+msgid "debug.unknown"
+msgstr "unbekannt"
