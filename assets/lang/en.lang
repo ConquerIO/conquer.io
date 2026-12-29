@@ -89,6 +89,7 @@ hud.survived=You survived {time}
 hud.return_hint=Press any key to return to the menu
 hud.winner=WINNER: {name}
 hud.key_hints=P Pause  -  Q Quit  -  Wheel Zoom  -  F1 Debug  -  F2 Mute
+hud.attack_cap=MAX 50% · {seconds} s
 
 debug.section.game=GAME
 debug.entities=Entities
