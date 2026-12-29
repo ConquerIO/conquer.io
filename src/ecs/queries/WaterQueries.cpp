@@ -95,7 +95,7 @@ WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, en
     return registry.ctx().get<WaterPathfinder>().findRouteFromAny(map, fromWater, toWater);
 }
 
-bool canTravelByWater(entt::registry& registry, entt::entity from, entt::entity to)
+bool canTravelByWater(const entt::registry& registry, entt::entity from, entt::entity to)
 {
     // Hay ruta si alguna costa de `from` y de `to` comparten cuerpo de agua.
     const Coast* fromCoast = registry.valid(from) ? registry.try_get<Coast>(from) : nullptr;

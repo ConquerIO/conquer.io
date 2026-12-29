@@ -270,6 +270,7 @@ void resetBrain(BotBrain& brain, const BotTuning& tuning, Random& random)
         ? random.range(tuning.donation_interval_min, tuning.donation_interval_max)
         : 0.0f;
     brain.attacks_until_naval = tuning.naval_diversion_interval;
+    brain.recommended_target = entt::null;
 }
 
 void update(entt::registry& registry, float deltaTime)

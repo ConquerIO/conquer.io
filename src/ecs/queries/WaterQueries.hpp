@@ -27,7 +27,7 @@ void neutralCoast(const entt::registry& registry, int region, std::vector<WaterP
 // Camino por agua entre dos naciones (calcula la ruta: usar solo al lanzar el barco).
 WaterPathfinder::Route boatRoute(entt::registry& registry, entt::entity from, entt::entity to);
 // Si existe ruta por agua entre dos naciones (sin calcularla: costas en el mismo cuerpo de agua).
-bool canTravelByWater(entt::registry& registry, entt::entity from, entt::entity to);
+bool canTravelByWater(const entt::registry& registry, entt::entity from, entt::entity to);
 
 bool canBoatToNeutral(entt::registry& registry, entt::entity owner, int x, int y);
 bool isNeutralLandReachableByLand(const entt::registry& registry, entt::entity owner, int x, int y);
