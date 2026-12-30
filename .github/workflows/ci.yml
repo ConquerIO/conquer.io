@@ -33,6 +33,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential \
+            gettext \
             libgl1-mesa-dev \
             xorg-dev \
             libasound2-dev \
@@ -63,6 +64,11 @@ jobs:
         with:
           version: latest
           actions-cache-folder: emsdk-cache
+
+      - name: Instalar gettext
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gettext
 
       - name: Compilar la versión web
         run: make web

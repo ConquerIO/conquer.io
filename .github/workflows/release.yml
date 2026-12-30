@@ -25,6 +25,7 @@ jobs:
             cmake \
             dpkg-dev \
             fakeroot \
+            gettext \
             libgl1-mesa-dev \
             xorg-dev \
             libasound2-dev
@@ -50,14 +51,31 @@ jobs:
   windows-cpack:
     name: Empaquetar Windows (CPack NSIS/ZIP)
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Descargar código fuente
         uses: actions/checkout@v4
 
+      - name: Instalar gettext con vcpkg
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          & (Join-Path $root "vcpkg.exe") install "gettext[tools]:x64-windows"
+
       - name: Configurar
-        run: cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          $msgfmt = Join-Path $root "installed\x64-windows\tools\gettext\bin\msgfmt.exe"
+          if (-not (Test-Path $msgfmt)) {
+            $msgfmt = Get-ChildItem (Join-Path $root "installed") -Filter msgfmt.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $msgfmt -or -not (Test-Path $msgfmt)) { throw "No se encontro msgfmt.exe" }
+          cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" `
+            "-DMSGFMT_EXECUTABLE=$msgfmt"
 
       - name: Compilar
         run: cmake --build build/win-msvc --config Release

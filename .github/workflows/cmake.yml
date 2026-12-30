@@ -30,6 +30,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential \
             cmake \
+            gettext \
             libgl1-mesa-dev \
             xorg-dev \
             libasound2-dev
@@ -46,14 +47,31 @@ jobs:
   windows-msvc:
     name: CMake (Windows MSVC)
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Instalar gettext con vcpkg
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          & (Join-Path $root "vcpkg.exe") install "gettext[tools]:x64-windows"
+
       - name: Configurar
-        run: cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          $msgfmt = Join-Path $root "installed\x64-windows\tools\gettext\bin\msgfmt.exe"
+          if (-not (Test-Path $msgfmt)) {
+            $msgfmt = Get-ChildItem (Join-Path $root "installed") -Filter msgfmt.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $msgfmt -or -not (Test-Path $msgfmt)) { throw "No se encontro msgfmt.exe" }
+          cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" `
+            "-DMSGFMT_EXECUTABLE=$msgfmt"
 
       - name: Compilar
         run: cmake --build build/win-msvc --config Release
@@ -68,19 +86,34 @@ jobs:
   windows-mingw:
     name: CMake (Windows MinGW)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Instalar gettext con vcpkg
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          & (Join-Path $root "vcpkg.exe") install "gettext[tools]:x64-windows"
+          & (Join-Path $root "vcpkg.exe") install gettext-libintl:x64-mingw-dynamic
+
       - name: Configurar
-        run: >
-          cmake -S . -B build/win-mingw
-          -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_C_COMPILER=gcc
-          -DCMAKE_CXX_COMPILER=g++
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          $msgfmt = Join-Path $root "installed\x64-windows\tools\gettext\bin\msgfmt.exe"
+          if (-not (Test-Path $msgfmt)) {
+            $msgfmt = Get-ChildItem (Join-Path $root "installed") -Filter msgfmt.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $msgfmt -or -not (Test-Path $msgfmt)) { throw "No se encontro msgfmt.exe" }
+          cmake -S . -B build/win-mingw -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ `
+            "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic `
+            "-DMSGFMT_EXECUTABLE=$msgfmt"
 
       - name: Compilar
         run: cmake --build build/win-mingw
