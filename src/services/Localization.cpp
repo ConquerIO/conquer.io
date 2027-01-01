@@ -78,6 +78,7 @@ bool readLines(const std::string& path, std::vector<std::string>& lines)
     return true;
 }
 
+#ifndef __EMSCRIPTEN__
 void setEnvVar(const char* name, const std::string& value)
 {
 #ifdef _WIN32
@@ -94,6 +95,7 @@ bool isCLocale(const char* value)
         || std::strcmp(value, "POSIX") == 0
         || std::strncmp(value, "C.", 2) == 0;
 }
+#endif
 
 const Loc::Language* findLanguage(std::string_view code)
 {
@@ -111,6 +113,7 @@ bool catalogExists(const std::string& code){
 
 void initGettext(){
     setlocale(LC_ALL, "");
+#ifndef __EMSCRIPTEN__
     const char* current_locale = std::setlocale(CONQUER_LC_MESSAGES, nullptr);
     if (isCLocale(current_locale)) {
 
@@ -130,6 +133,7 @@ void initGettext(){
             }
         }
     }
+#endif
 
     const std::string resolved = resolveAssetPath(LANG_DIR);
     std::error_code ec;
@@ -142,9 +146,13 @@ void initGettext(){
 }
 
 void applyLanguageEnvironment(){
+#ifdef __EMSCRIPTEN__
+    std::setlocale(CONQUER_LC_MESSAGES, current_language.c_str());
+#else
     const std::string languages = current_language == default_language ? current_language : current_language + ":" + default_language;
     setEnvVar("LANGUAGE", languages);
     std::setlocale(CONQUER_LC_MESSAGES, "");
+#endif
 }
 
 void decodeUtf8(std::string_view text, std::set<int>& out)
