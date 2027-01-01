@@ -24,7 +24,7 @@ TARGET   := game
 CCACHE := $(shell which ccache 2>/dev/null)
 # Si ccache existe, se usa como prefijo; si no, queda vacío
 CXX      := $(CCACHE) g++
-CXXFLAGS := -std=c++17 -O3 -Wall
+CXXFLAGS := -std=c++17 -O3 -Wall -Wno-misleading-indentation
 DEFS     := -DNO_FONT_AWESOME
 
 # make VERIFY=1: compara en cada frame los contadores de celdas de cada nación
@@ -56,6 +56,10 @@ SRCS  := $(shell find $(SRC_DIR) -name '*.cpp') \
          $(wildcard vendor/imgui/*.cpp) $(wildcard vendor/rlImGui/*.cpp)
 OBJS  := $(SRCS:%.cpp=$(BUILD_DIR)/%.o)
 DEPS  := $(OBJS:.o=.d)
+
+#Para que no salten los warnings de las librerias externas al compilar
+VENDOR_OBJS := $(filter $(BUILD_DIR)/vendor/%,$(OBJS))
+$(VENDOR_OBJS): CXXFLAGS += -w
 
 # Includes: src/ y cada carpeta de vendor/ (como cabeceras de sistema: sin warnings de terceros).
 INCS    := -I $(SRC_DIR) $(addprefix -isystem ,$(patsubst %/,%,$(wildcard vendor/*/)))
@@ -109,6 +113,8 @@ WEB_DIR    := build-web
 WEB_BUILD  := build/web
 WEB_OBJS   := $(SRCS:%.cpp=$(WEB_BUILD)/%.o)
 WEB_CXXFLAGS := -std=c++17 -O2 -Wall -DPLATFORM_WEB
+WEB_VENDOR_OBJS := $(filter $(WEB_BUILD)/vendor/%,$(WEB_OBJS))
+$(WEB_VENDOR_OBJS): WEB_CXXFLAGS += -w
 WEB_LDFLAGS  := vendor/lib/web/libraylib.a -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 \
                 -sSTACK_SIZE=1048576 -sASYNCIFY \
                 --preload-file assets/fonts@/assets/fonts \

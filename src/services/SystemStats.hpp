@@ -47,6 +47,7 @@ private:
     float timer = 0.0f;
     std::chrono::steady_clock::time_point last_sample{};
 
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
     // Baselines de la muestra anterior.
     std::size_t prev_utime = 0;
     std::size_t prev_stime = 0;
@@ -55,6 +56,7 @@ private:
 
     bool has_process_cpu = false;
     bool has_system_cpu = false;
+#endif
 
     float process_cpu = 0.0f;
     float system_cpu = 0.0f;
