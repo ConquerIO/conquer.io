@@ -6,6 +6,7 @@ find_package(Boost REQUIRED COMPONENTS unit_test_framework)
 
 add_executable(conquer_tests
     test_main.cpp
+    test_troops.cpp
 )
 
 target_link_libraries(conquer_tests PRIVATE
@@ -25,3 +26,9 @@ set_target_properties(conquer_tests PROPERTIES
 )
 
 add_test(NAME smoke.basic COMMAND conquer_tests --run_test=smoke/basic)
+
+add_test(NAME troops.limit COMMAND conquer_tests --run_test=troops/limit)
+add_test(NAME troops.interest_normal COMMAND conquer_tests --run_test=troops/interest_normal)
+add_test(NAME troops.interest_zero COMMAND conquer_tests --run_test=troops/interest_zero)
+add_test(NAME combat.resistance_neutral COMMAND conquer_tests --run_test=combat/resistance_neutral)
+add_test(NAME combat.resistance_enemy COMMAND conquer_tests --run_test=combat/resistance_enemy)
