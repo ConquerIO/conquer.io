@@ -6,6 +6,8 @@ project(conquer.io
     LANGUAGES C CXX
 )
 
+include(CTest)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(RAYLIB_DIR "${PROJECT_SOURCE_DIR}/vendor/lib")
 
@@ -149,3 +151,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 include(CPack)
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
