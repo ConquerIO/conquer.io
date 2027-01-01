@@ -7,6 +7,7 @@ find_package(Boost REQUIRED COMPONENTS unit_test_framework)
 add_executable(conquer_tests
     test_main.cpp
     test_troops.cpp
+    test_alliances.cpp
 )
 
 target_link_libraries(conquer_tests PRIVATE
@@ -32,3 +33,7 @@ add_test(NAME troops.interest_normal COMMAND conquer_tests --run_test=troops/int
 add_test(NAME troops.interest_zero COMMAND conquer_tests --run_test=troops/interest_zero)
 add_test(NAME combat.resistance_neutral COMMAND conquer_tests --run_test=combat/resistance_neutral)
 add_test(NAME combat.resistance_enemy COMMAND conquer_tests --run_test=combat/resistance_enemy)
+
+add_test(NAME alliances.request_accept COMMAND conquer_tests --run_test=alliances/request_accept)
+add_test(NAME alliances.reject_cooldown COMMAND conquer_tests --run_test=alliances/reject_cooldown)
+add_test(NAME alliances.break_and_remove COMMAND conquer_tests --run_test=alliances/break_and_remove)
