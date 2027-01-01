@@ -216,10 +216,15 @@ void createCustomization(entt::registry& registry, const UiTheme& theme, const s
 
 void createSettings(entt::registry& registry, const UiTheme& theme, Handles& handles)
 {
+#ifdef __EMSCRIPTEN__
+    const Rectangle panel{460.0f, 230.0f, 1000.0f, 520.0f};
+#else
     const Rectangle panel{460.0f, 170.0f, 1000.0f, 740.0f};
+#endif
     overlayFrame(registry, Settings, theme, panel, 24.0f, LocKey::Settings::Title);
 
     const float x = panel.x + 70.0f;
+#ifndef __EMSCRIPTEN__
     label(registry, Settings, {x, panel.y + 110.0f, 300.0f, 28.0f},
           ui::localizedLabel(LocKey::Settings::Screen, 24.0f, theme.text, UiFonts::Bold, TextAlign::Left, true));
     handles.applyingLabel = label(registry, Settings, {x + 320.0f, panel.y + 114.0f, 300.0f, 20.0f},
@@ -234,23 +239,37 @@ void createSettings(entt::registry& registry, const UiTheme& theme, Handles& han
         handles.displayModes[i] = checkbox(registry, Settings,
             {panel.x + 90.0f, panel.y + 155.0f + i * 45.0f, 500.0f, 28.0f}, "", modeKeys[i], DisplayModeFirst + i);
     }
+    const float audioHeadingY = panel.y + 320.0f;
+    const float soundLabelY = panel.y + 365.0f;
+    const float sliderY = panel.y + 405.0f;
+    const float soundValueY = panel.y + 400.0f;
+    const float languageHeadingY = panel.y + 480.0f;
+    const float languageDropdownY = panel.y + 518.0f;
+#else
+    const float audioHeadingY = panel.y + 110.0f;
+    const float soundLabelY = panel.y + 155.0f;
+    const float sliderY = panel.y + 195.0f;
+    const float soundValueY = panel.y + 190.0f;
+    const float languageHeadingY = panel.y + 270.0f;
+    const float languageDropdownY = panel.y + 308.0f;
+#endif
 
-    label(registry, Settings, {x, panel.y + 320.0f, 300.0f, 28.0f},
+    label(registry, Settings, {x, audioHeadingY, 300.0f, 28.0f},
           ui::localizedLabel(LocKey::Settings::Audio, 24.0f, theme.text, UiFonts::Bold, TextAlign::Left, true));
-    label(registry, Settings, {panel.x + 90.0f, panel.y + 365.0f, 400.0f, 24.0f},
+    label(registry, Settings, {panel.x + 90.0f, soundLabelY, 400.0f, 24.0f},
           ui::localizedLabel(LocKey::Settings::SoundVolume, 20.0f, theme.textMuted, UiFonts::Regular, TextAlign::Left, true));
 
-    handles.soundSlider = widget(registry, Settings, 3, {panel.x + 90.0f, panel.y + 405.0f, 650.0f, 24.0f});
+    handles.soundSlider = widget(registry, Settings, 3, {panel.x + 90.0f, sliderY, 650.0f, 24.0f});
     registry.emplace<UiSlider>(handles.soundSlider);
 
     UiLabel value{"", 22.0f, theme.text, UiFonts::Regular, TextAlign::Left, true};
     value.centerVertically = true;
-    handles.soundValue = label(registry, Settings, {panel.x + 770.0f, panel.y + 400.0f, 120.0f, 30.0f}, value);
+    handles.soundValue = label(registry, Settings, {panel.x + 770.0f, soundValueY, 120.0f, 30.0f}, value);
 
-    label(registry, Settings, {x, panel.y + 480.0f, 300.0f, 28.0f},
+    label(registry, Settings, {x, languageHeadingY, 300.0f, 28.0f},
           ui::localizedLabel(LocKey::Settings::Language, 24.0f, theme.text, UiFonts::Bold, TextAlign::Left, true));
     handles.languageDropdown = dropdown(registry, Settings,
-        {panel.x + 90.0f, panel.y + 518.0f, 420.0f, 38.0f}, LanguageFirst);
+        {panel.x + 90.0f, languageDropdownY, 420.0f, 38.0f}, LanguageFirst);
 
     button(registry, Settings, {panel.x + (panel.width - 200.0f) / 2.0f, panel.y + panel.height - 80.0f, 200.0f, 56.0f},
            LocKey::Common::Back, ButtonStyle::Secondary, 0, SettingsBack);
