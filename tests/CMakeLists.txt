@@ -8,6 +8,7 @@ add_executable(conquer_tests
     test_main.cpp
     test_troops.cpp
     test_alliances.cpp
+    test_map.cpp
 )
 
 target_link_libraries(conquer_tests PRIVATE
@@ -37,3 +38,7 @@ add_test(NAME combat.resistance_enemy COMMAND conquer_tests --run_test=combat/re
 add_test(NAME alliances.request_accept COMMAND conquer_tests --run_test=alliances/request_accept)
 add_test(NAME alliances.reject_cooldown COMMAND conquer_tests --run_test=alliances/reject_cooldown)
 add_test(NAME alliances.break_and_remove COMMAND conquer_tests --run_test=alliances/break_and_remove)
+
+add_test(NAME map.generate_land_water COMMAND conquer_tests --run_test=map/generate_land_water)
+add_test(NAME map.land_count COMMAND conquer_tests --run_test=map/land_count)
+add_test(NAME ownership.transfer_cell COMMAND conquer_tests --run_test=ownership/transfer_cell)
