@@ -31,7 +31,7 @@ jobs:
             libasound2-dev
 
       - name: Configurar
-        run: cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 
       - name: Compilar
         run: cmake --build build/linux-release -j"$(nproc)"
@@ -75,7 +75,8 @@ jobs:
           if (-not $msgfmt -or -not (Test-Path $msgfmt)) { throw "No se encontro msgfmt.exe" }
           cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64 `
             "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" `
-            "-DMSGFMT_EXECUTABLE=$msgfmt"
+            "-DMSGFMT_EXECUTABLE=$msgfmt" `
+            "-DBUILD_TESTING=OFF"
 
       - name: Compilar
         run: cmake --build build/win-msvc --config Release
