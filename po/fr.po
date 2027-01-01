@@ -1,7 +1,7 @@
 # Français localization for conquer.io.
 msgid ""
 msgstr ""
-"Project-Id-Version: conquer.io 1.0.1\n"
+"Project-Id-Version: conquer.io 1.1.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-29 20:00+0000\n"
 "PO-Revision-Date: 2026-12-29 20:00+0000\n"

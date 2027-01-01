@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(conquer.io
-    VERSION 1.0.1
+    VERSION 1.1.0
     DESCRIPTION "Conquer.io RTS"
     LANGUAGES C CXX
 )

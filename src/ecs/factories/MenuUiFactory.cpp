@@ -136,7 +136,7 @@ void createMain(entt::registry& registry, const UiTheme& theme, const std::strin
     label(registry, Main, {24.0f, 1046.0f, 500.0f, 30.0f},
           ui::localizedLabel(LocKey::Menu::Credits, small, theme.textMuted, UiFonts::PressStartRegular, TextAlign::Left, true));
     UiLabel version = ui::localizedLabel(nullptr, small, theme.textMuted, UiFonts::PressStartRegular, TextAlign::Right, true);
-    version.text = "v1.0.1";
+    version.text = "v1.1.0";
     label(registry, Main, {1396.0f, 1046.0f, 500.0f, 30.0f}, version);
 }
 
