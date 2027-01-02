@@ -31,7 +31,9 @@ static const Color TERRITORY_COLORS[] = {
 };
 
 //tiempos de espera del cambio de pantalla
+#ifndef __EMSCRIPTEN__
 constexpr float DISPLAY_MODE_BASE_DELAY = 0.45f;
+#endif
 constexpr float DISPLAY_MODE_BASE_WAIT_MAX = 1.5f;
 constexpr float DISPLAY_MODE_SETTLE_DELAY = 0.30f;
 constexpr float DISPLAY_MODE_RETRY_INTERVAL = 0.25f;
@@ -251,12 +253,14 @@ void MenuState::syncUi()
     }
 
     // Ajustes
+#ifndef __EMSCRIPTEN__
     const DisplayMode shownMode = display_mode_locked ? pending_display_mode : AppSettings::displayMode;
     for (int i = 0; i < menu_ui::DISPLAY_MODE_COUNT; ++i) {
         ui.get<UiCheckbox>(handles.displayModes[i]).checked = static_cast<int>(shownMode) == i;
         ui::setEnabled(ui, handles.displayModes[i], !display_mode_locked);
     }
     ui::setHidden(ui, handles.applyingLabel, !display_mode_locked);
+#endif
 
     UiSlider& sound = ui.get<UiSlider>(handles.soundSlider);
     if (!sound.dragging) {
@@ -408,6 +412,7 @@ void MenuState::handleSettingsInput(){
             syncUi();
             break;
         }
+#ifndef __EMSCRIPTEN__
         //pantalla
         if (action >= menu_ui::DisplayModeFirst && action < menu_ui::DisplayModeFirst + menu_ui::DISPLAY_MODE_COUNT) {
             pending_display_mode = static_cast<DisplayMode>(action - menu_ui::DisplayModeFirst);
@@ -423,6 +428,7 @@ void MenuState::handleSettingsInput(){
             syncUi();
             break;
         }
+#endif
         //boton volver
         if (action == menu_ui::SettingsBack) {
             ui::showScreen(ui, menu_ui::Settings, false);

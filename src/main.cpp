@@ -72,7 +72,7 @@ int main(int argc, char** argv)
 #ifdef __EMSCRIPTEN__
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 #endif
-    InitWindow(2560, 1440, "Conquer.io v1.0.1");
+    InitWindow(2560, 1440, "Conquer.io v1.1.0");
     ResourceManager::initialize();
     Loc::init(AppSettings::language);
 

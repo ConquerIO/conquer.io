@@ -24,8 +24,8 @@ class MainGameState : public GameState
         void update(float deltaTime) override;
         void render() override;
 
-        void pause(){};
-        void resume(){};
+        void pause() override {};
+        void resume() override {};
         
 
     
