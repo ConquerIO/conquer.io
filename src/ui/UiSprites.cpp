@@ -1,6 +1,6 @@
 #include "ui/UiSprites.hpp"
-#include "system/ResourceManager.hpp"
-#include "system/Logger.hpp"
+#include "services/ResourceManager.hpp"
+#include "services/Logger.hpp"
 #include <filesystem>
 #include <raylib.h>
 #include <string>
@@ -10,6 +10,14 @@ namespace
     std::string assetPath(const char* relativePath){
         if (std::filesystem::exists(relativePath)) {
             return relativePath;
+        }
+
+        const std::filesystem::path appDir = GetApplicationDirectory();
+        if (!appDir.empty()) {
+            const std::filesystem::path appPath = appDir / relativePath;
+            if (std::filesystem::exists(appPath)) {
+                return appPath.string();
+            }
         }
 
         return "/usr/share/conquer.io/" + std::string(relativePath);
@@ -40,4 +48,25 @@ void UiSprites::load(){
     loadSprite(Ship,"assets/images/barco_perfil_8x8.png");
     loadSprite(ZoomIn,  "assets/images/mas.png");
     loadSprite(ZoomOut, "assets/images/menos.png");
+    loadSprite(Target,  "assets/images/diana.png");
+}
+
+// Dibuja el sprite `key` ajustado a `dest`; false si no está cargado.
+bool UiSprites::drawInRect(const char* key, Rectangle dest, Color tint){
+    Texture2D* texture = ResourceManager::getTexture(key);
+    if (texture == nullptr || texture->id == 0) {
+        return false;
+    }
+
+    DrawTexturePro(
+        *texture,
+        Rectangle{0.0f, 0.0f,
+                  static_cast<float>(texture->width),
+                  static_cast<float>(texture->height)},
+        dest,
+        Vector2{0.0f, 0.0f},
+        0.0f,
+        tint);
+
+    return true;
 }

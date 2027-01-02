@@ -5,14 +5,15 @@
 #   make run            # compila y ejecuta
 #   make clean          # borra objetos y binario
 #   make ARCH=arm64     # fuerza la arquitectura (x86 | arm64)
+#   make VERIFY=1       # activa la verificación de contadores de celdas (pruebas)
 #   make -j$(nproc)     # compila en paralelo
 #   make web            # versión web con Emscripten (ver sección Web)
 #   make web-serve      # compila la versión web y la sirve en localhost
 #   make web-chrome     # igual, abriendo Chrome con la GPU habilitada
 #   make ccache-stats | clean-ccache-stats | clean-ccache   # gestión de ccache
 #
-# La arquitectura se detecta con uname -m. 
-# Genérico: todos los .cpp bajo src/ se detectan solos. 
+# La arquitectura se detecta con uname -m.
+# Genérico: todos los .cpp bajo src/ se detectan solos.
 # Para añadir una librería basta con ampliar LIBS.
 
 # ---- Configuración editable -------------------------------------------------
@@ -23,8 +24,15 @@ TARGET   := game
 CCACHE := $(shell which ccache 2>/dev/null)
 # Si ccache existe, se usa como prefijo; si no, queda vacío
 CXX      := $(CCACHE) g++
-CXXFLAGS := -std=c++17 -O3 -Wall
+CXXFLAGS := -std=c++17 -O3 -Wall -Wno-misleading-indentation
 DEFS     := -DNO_FONT_AWESOME
+
+# make VERIFY=1: compara en cada frame los contadores de celdas de cada nación
+# con un recorrido completo del mapa (lento, solo para pruebas). Al activarlo o
+# desactivarlo hay que hacer make clean para recompilar con la nueva opción.
+ifeq ($(VERIFY),1)
+  DEFS += -DCONQUER_VERIFY_COUNTS
+endif
 LIBS     := -lraylib -lGL -lm -lpthread -lrt -lX11
 
 # ---- Arquitectura -----------------------------------------------------------
@@ -49,17 +57,24 @@ SRCS  := $(shell find $(SRC_DIR) -name '*.cpp') \
 OBJS  := $(SRCS:%.cpp=$(BUILD_DIR)/%.o)
 DEPS  := $(OBJS:.o=.d)
 
-# Includes: src/ y cada carpeta de vendor/.
-INCS    := -I $(SRC_DIR) $(addprefix -I ,$(patsubst %/,%,$(wildcard vendor/*/)))
+#Para que no salten los warnings de las librerias externas al compilar
+VENDOR_OBJS := $(filter $(BUILD_DIR)/vendor/%,$(OBJS))
+$(VENDOR_OBJS): CXXFLAGS += -w
+
+# Includes: src/ y cada carpeta de vendor/ (como cabeceras de sistema: sin warnings de terceros).
+INCS    := -I $(SRC_DIR) $(addprefix -isystem ,$(patsubst %/,%,$(wildcard vendor/*/)))
 LDFLAGS := $(addprefix -L ,$(LIBDIRS))
+
+PO_FILES := $(wildcard po/*.po)
+MO_FILES := $(patsubst po/%.po,assets/lang/%/LC_MESSAGES/conquer.io.mo,$(PO_FILES))
 
 # ---- Reglas -----------------------------------------------------------------
 .PHONY: check-emsdk web web-serve web-chrome all clean install run dist clean-ccache-stats clean-ccache ccache-stats
 .DEFAULT_GOAL := all
 
-dist: 
+dist:
 	@echo "$(BLUE) Generando distribucion debian en $(DIST_DIR)...$(RESET)"
-	@dpkg-buildpackage -us -uc -b 
+	@dpkg-buildpackage -us -uc -b
 	@mkdir -p $(DIST_DIR)
 	@mv ../*.deb $(DIST_DIR)/ 2>/dev/null || true
 	@mv ../*.buildinfo $(DIST_DIR)/ 2>/dev/null || true
@@ -68,7 +83,7 @@ dist:
 	@ls -lh $(DIST_DIR)/*.deb
 
 
-all: $(TARGET)
+all: $(TARGET) $(MO_FILES)
 
 $(TARGET): $(OBJS)
 	@echo "[link] $@ ($(ARCH))"
@@ -78,6 +93,11 @@ $(BUILD_DIR)/%.o: %.cpp
 	@echo "[cxx]  $<"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(DEFS) $(INCS) -MMD -MP -c $< -o $@
+
+assets/lang/%/LC_MESSAGES/conquer.io.mo: po/%.po
+	@echo "[i18n] $<"
+	@mkdir -p $(dir $@)
+	@msgfmt --check -o $@ $<
 
 
 # ---- Web (Emscripten) -------------------------------------------------------
@@ -93,15 +113,18 @@ WEB_DIR    := build-web
 WEB_BUILD  := build/web
 WEB_OBJS   := $(SRCS:%.cpp=$(WEB_BUILD)/%.o)
 WEB_CXXFLAGS := -std=c++17 -O2 -Wall -DPLATFORM_WEB
+WEB_VENDOR_OBJS := $(filter $(WEB_BUILD)/vendor/%,$(WEB_OBJS))
+$(WEB_VENDOR_OBJS): WEB_CXXFLAGS += -w
 WEB_LDFLAGS  := vendor/lib/web/libraylib.a -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 \
                 -sSTACK_SIZE=1048576 -sASYNCIFY \
                 --preload-file assets/fonts@/assets/fonts \
                 --preload-file assets/images@/assets/images \
+                --preload-file assets/lang@/assets/lang \
                 --preload-file assets/sounds@/assets/sounds \
                 --preload-file maps@/maps \
                 --shell-file web/shell.html
 
-web: $(WEB_DIR)/index.html
+web: $(MO_FILES) $(WEB_DIR)/index.html
 
 # Comprueba que Emscripten está disponible antes de compilar la versión web
 check-emsdk:
@@ -156,7 +179,7 @@ install: all
 	@echo "[install] Instalación completada"
 
 clean:
-	rm -rf build build-web $(TARGET)
+	rm -rf build build-web $(TARGET) assets/lang/*/LC_MESSAGES
 
 # (-z) Borra las estadísticas de ccache; la caché se conserva
 clean-ccache-stats:
@@ -165,10 +188,10 @@ clean-ccache-stats:
 # (-C) Borra la caché de ccache; las estadísticas se conservan
 clean-ccache:
 	@$(if $(CCACHE),ccache --clear,echo "ccache no está instalado")
-	        
+
 # Muestra las estadísticas de ccache
 ccache-stats:
 	@$(if $(CCACHE),ccache -s,echo "ccache no está instalado")
-	
+
 
 -include $(DEPS) $(WEB_OBJS:.o=.d)

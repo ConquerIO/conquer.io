@@ -1,4 +1,4 @@
-name: Build and Release DEB
+name: Build and Release Packages
 
 on:
   release:
@@ -8,35 +8,97 @@ permissions:
   contents: write
 
 jobs:
-  build-deb:
+  linux-cpack:
+    name: Empaquetar Linux (CPack DEB)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - name: Descargar código fuente
         uses: actions/checkout@v4
 
-      - name: Instalar herramientas de compilación
+      - name: Instalar dependencias
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential dpkg-dev devscripts equivs
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            dpkg-dev \
+            fakeroot \
+            gettext \
+            libgl1-mesa-dev \
+            xorg-dev \
+            libasound2-dev
 
-      - name: Instalar dependencias del proyecto
-        run: |
-          sudo mk-build-deps --install --remove \
-            --tool "apt-get -y --no-install-recommends" \
-            debian/control
+      - name: Configurar
+        run: cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 
-      - name: Limpiar compilación anterior
-        run: make clean
+      - name: Compilar
+        run: cmake --build build/linux-release -j"$(nproc)"
 
-      - name: Generar paquete DEB
-        run: make dist
+      - name: Generar paquete con CPack
+        run: cmake --build build/linux-release --target package
 
-      - name: Comprobar paquete generado
-        run: ls -lh dist/*.deb
+      - name: Comprobar paquete
+        run: ls -lh build/linux-release/dist/*.deb
 
       - name: Adjuntar DEB a la Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.deb
+          files: build/linux-release/dist/*.deb
+          fail_on_unmatched_files: true
+
+  windows-cpack:
+    name: Empaquetar Windows (CPack NSIS/ZIP)
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Instalar gettext con vcpkg
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          & (Join-Path $root "vcpkg.exe") install "gettext[tools]:x64-windows"
+
+      - name: Configurar
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          $msgfmt = Join-Path $root "installed\x64-windows\tools\gettext\bin\msgfmt.exe"
+          if (-not (Test-Path $msgfmt)) {
+            $msgfmt = Get-ChildItem (Join-Path $root "installed") -Filter msgfmt.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $msgfmt -or -not (Test-Path $msgfmt)) { throw "No se encontro msgfmt.exe" }
+          cmake -S . -B build/win-msvc -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" `
+            "-DMSGFMT_EXECUTABLE=$msgfmt" `
+            "-DBUILD_TESTING=OFF"
+
+      - name: Compilar
+        run: cmake --build build/win-msvc --config Release
+
+      - name: Generar paquetes con CPack
+        run: cmake --build build/win-msvc --target package --config Release
+
+      - name: Comprobar paquetes
+        shell: pwsh
+        run: |
+          Get-ChildItem build/win-msvc/dist
+          if (-not (Test-Path build/win-msvc/dist/*.exe)) {
+            throw "No se genero el instalador .exe"
+          }
+          if (-not (Test-Path build/win-msvc/dist/*.zip)) {
+            throw "No se genero el paquete .zip"
+          }
+
+      - name: Adjuntar instalador y ZIP a la Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/win-msvc/dist/*.exe
+            build/win-msvc/dist/*.zip
           fail_on_unmatched_files: true

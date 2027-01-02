@@ -48,7 +48,7 @@
 # Ide files
 .vscode
 
-game
+/game
 # Estado de ImGui (UI de debug)
 imgui.ini
 
@@ -74,3 +74,6 @@ debian/conquer.io/
 
 # Distribuciones generadas
 dist/
+
+# Catálogos gettext .mo
+assets/lang/*/LC_MESSAGES/*.mo
